@@ -44,6 +44,10 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PUT, "/products/**").hasAnyRole("ADMIN", "VENDOR")
                         .requestMatchers(HttpMethod.DELETE, "/products/**").hasAnyRole("ADMIN", "VENDOR")
                         .requestMatchers("/admin/**").hasRole("ADMIN")
+                        .requestMatchers("/users/me/customer-profile").hasRole("CUSTOMER")
+                        // customers apply to become vendors, the rest of vendor-profile is for vendors
+                        .requestMatchers(HttpMethod.POST, "/users/me/vendor-profile").hasRole("CUSTOMER")
+                        .requestMatchers("/users/me/vendor-profile").hasRole("VENDOR")
                         .anyRequest().authenticated()
                 )
                 // without this spring sends 403 for missing token, 401 is the correct status

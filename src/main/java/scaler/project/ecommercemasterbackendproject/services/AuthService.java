@@ -4,12 +4,17 @@ import scaler.project.ecommercemasterbackendproject.dtos.LoginRequestDTO;
 import scaler.project.ecommercemasterbackendproject.dtos.LoginResponseDTO;
 import scaler.project.ecommercemasterbackendproject.dtos.SignUpRequestDTO;
 import scaler.project.ecommercemasterbackendproject.dtos.UserResponseDTO;
-import scaler.project.ecommercemasterbackendproject.exceptions.InvalidRoleException;
+import scaler.project.ecommercemasterbackendproject.dtos.VendorSignUpRequestDTO;
+import scaler.project.ecommercemasterbackendproject.exceptions.InvalidRefreshTokenException;
 import scaler.project.ecommercemasterbackendproject.exceptions.UserAlreadyExistsException;
+import scaler.project.ecommercemasterbackendproject.exceptions.VendorProfileAlreadyExistsException;
 
 public interface AuthService {
 
-    public UserResponseDTO signUp(SignUpRequestDTO signUpRequest) throws UserAlreadyExistsException, InvalidRoleException;
+    public UserResponseDTO signUp(SignUpRequestDTO signUpRequest) throws UserAlreadyExistsException;
+    public UserResponseDTO signUpVendor(VendorSignUpRequestDTO signUpRequest) throws UserAlreadyExistsException, VendorProfileAlreadyExistsException;
     public LoginResponseDTO login(LoginRequestDTO loginRequest);
+    public LoginResponseDTO refresh(String refreshToken) throws InvalidRefreshTokenException;
+    public void logout(String refreshToken);
 
 }

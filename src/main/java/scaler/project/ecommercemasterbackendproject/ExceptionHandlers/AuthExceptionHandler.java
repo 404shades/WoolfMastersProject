@@ -9,7 +9,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
-import scaler.project.ecommercemasterbackendproject.exceptions.InvalidRoleException;
+import scaler.project.ecommercemasterbackendproject.exceptions.InvalidRefreshTokenException;
 import scaler.project.ecommercemasterbackendproject.exceptions.UserAlreadyExistsException;
 
 // has to run before GlobalExceptionHandler, otherwise its Exception.class handler
@@ -26,15 +26,14 @@ public class AuthExceptionHandler {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(pd);
     }
 
-    @ExceptionHandler(InvalidRoleException.class)
-    public ResponseEntity<ProblemDetail> handleInvalidRole(InvalidRoleException e) {
-        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
-        pd.setTitle("Invalid Role");
-        pd.setProperty("role", e.getRole());
-        return ResponseEntity.badRequest().body(pd);
+    @ExceptionHandler(InvalidRefreshTokenException.class)
+    public ResponseEntity<ProblemDetail> handleInvalidRefreshToken(InvalidRefreshTokenException e) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, e.getMessage());
+        pd.setTitle("Invalid Refresh Token");
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(pd);
     }
 
-    // same message for wrong email and wrong password, so nobody can check which emails are registered
+    // same message for wrong email and wrong password
     @ExceptionHandler(AuthenticationException.class)
     public ResponseEntity<ProblemDetail> handleAuthentication(AuthenticationException e) {
         ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, "Invalid email or password");

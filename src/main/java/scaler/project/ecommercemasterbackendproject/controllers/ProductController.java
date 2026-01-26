@@ -6,13 +6,16 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
+import scaler.project.ecommercemasterbackendproject.exceptions.CategoryNotFoundException;
 import scaler.project.ecommercemasterbackendproject.exceptions.ProductAccessDeniedException;
 import scaler.project.ecommercemasterbackendproject.exceptions.ProductNotFoundException;
+import scaler.project.ecommercemasterbackendproject.exceptions.VendorNotApprovedException;
 import scaler.project.ecommercemasterbackendproject.models.Product;
 import scaler.project.ecommercemasterbackendproject.projections.ProductTitleAndDescriptionView;
 import scaler.project.ecommercemasterbackendproject.services.ProductService;
 
 import java.util.List;
+import java.util.UUID;
 
 @RestController()
 @RequestMapping("/products")
@@ -24,7 +27,7 @@ public class ProductController {
     }
 
     @GetMapping("/{id}")
-    public Product getProducts(@PathVariable Long id) throws ProductNotFoundException {
+    public Product getProducts(@PathVariable UUID id) throws ProductNotFoundException {
         return this.productService.getProductById(id);
     }
 
@@ -40,28 +43,29 @@ public class ProductController {
     }
 
     @PostMapping
-    public Product createProduct(@RequestBody Product product, @AuthenticationPrincipal UserDetails userDetails) {
+    public Product createProduct(@RequestBody Product product, @AuthenticationPrincipal UserDetails userDetails)
+            throws VendorNotApprovedException, CategoryNotFoundException {
         return productService.createProduct(product, userDetails.getUsername());
 
     }
 
     @PutMapping("/{id}")
-    public Product updateProduct(@PathVariable Long id,
+    public Product updateProduct(@PathVariable UUID id,
                                  @RequestBody Product product,
                                  @AuthenticationPrincipal UserDetails userDetails)
-            throws ProductNotFoundException, ProductAccessDeniedException {
+            throws ProductNotFoundException, ProductAccessDeniedException, VendorNotApprovedException, CategoryNotFoundException {
         return productService.updateProduct(id, product, userDetails.getUsername());
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteProduct(@PathVariable Long id, @AuthenticationPrincipal UserDetails userDetails)
+    public ResponseEntity<Void> deleteProduct(@PathVariable UUID id, @AuthenticationPrincipal UserDetails userDetails)
             throws ProductNotFoundException, ProductAccessDeniedException {
         productService.deleteProduct(id, userDetails.getUsername());
         return ResponseEntity.status(HttpStatus.NO_CONTENT).build();
     }
 
     @GetMapping("/title/{id}")
-    public ProductTitleAndDescriptionView getProductTitleAndDescription(@PathVariable Long id) throws ProductNotFoundException {
+    public ProductTitleAndDescriptionView getProductTitleAndDescription(@PathVariable UUID id) throws ProductNotFoundException {
         return productService.getProductTitleAndDescription(id);
     }
 }

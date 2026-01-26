@@ -7,6 +7,7 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import scaler.project.ecommercemasterbackendproject.exceptions.CategoryNotFoundException;
 import scaler.project.ecommercemasterbackendproject.exceptions.ProductAccessDeniedException;
 import scaler.project.ecommercemasterbackendproject.exceptions.ProductNotFoundException;
 
@@ -20,6 +21,14 @@ public class ProductExceptionHandler {
         pd.setTitle("Product Not Found");
         pd.setProperty("errorCode", e.getErrorCode());
         pd.setProperty("productId", e.getProductId());
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(pd);
+    }
+
+    @ExceptionHandler(CategoryNotFoundException.class)
+    public ResponseEntity<ProblemDetail> handleCategoryNotFound(CategoryNotFoundException e) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
+        pd.setTitle("Category Not Found");
+        pd.setProperty("categoryId", e.getCategoryId());
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(pd);
     }
 

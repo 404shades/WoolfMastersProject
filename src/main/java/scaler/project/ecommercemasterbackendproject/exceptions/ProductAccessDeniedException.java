@@ -1,14 +1,16 @@
 package scaler.project.ecommercemasterbackendproject.exceptions;
 
-public class ProductAccessDeniedException extends Exception {
-    private final Long productId;
+import java.util.UUID;
 
-    public ProductAccessDeniedException(Long productId) {
+public class ProductAccessDeniedException extends Exception {
+    private final UUID productId;
+
+    public ProductAccessDeniedException(UUID productId) {
         super("You can only change products that you have added");
         this.productId = productId;
     }
 
-    public Long getProductId() {
+    public UUID getProductId() {
         return productId;
     }
 }

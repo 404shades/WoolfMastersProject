@@ -11,7 +11,9 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import scaler.project.ecommercemasterbackendproject.dtos.LoginResponseDTO;
+import scaler.project.ecommercemasterbackendproject.dtos.UserResponseDTO;
 import scaler.project.ecommercemasterbackendproject.models.Product;
+import scaler.project.ecommercemasterbackendproject.models.RoleName;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -49,16 +51,16 @@ class ProductControllerIT {
         assertEquals(HttpStatus.OK, createRes.getStatusCode());
         Product created = createRes.getBody();
         assertNotNull(created);
-        assertNotNull(created.getId());
+        assertNotNull(created.getSysId());
         assertEquals("Test Product", created.getTitle());
         assertNotNull(created.getCategory());
-        assertNotNull(created.getCategory().getId());
+        assertNotNull(created.getCategory().getSysId());
 
         // GET is public, so no token here
-        ResponseEntity<Product> getRes = restTemplate.getForEntity("/products/" + created.getId(), Product.class);
+        ResponseEntity<Product> getRes = restTemplate.getForEntity("/products/" + created.getSysId(), Product.class);
         assertEquals(HttpStatus.OK, getRes.getStatusCode());
         assertNotNull(getRes.getBody());
-        assertEquals(created.getId(), getRes.getBody().getId());
+        assertEquals(created.getSysId(), getRes.getBody().getSysId());
     }
 
     @Test
@@ -85,7 +87,7 @@ class ProductControllerIT {
 
         ResponseEntity<Product> createRes = restTemplate.postForEntity("/products", new HttpEntity<>(request, bearer(ownerToken)), Product.class);
         assertEquals(HttpStatus.OK, createRes.getStatusCode());
-        Long productId = createRes.getBody().getId();
+        UUID productId = createRes.getBody().getSysId();
 
         ResponseEntity<String> otherDelete = restTemplate.exchange("/products/" + productId, HttpMethod.DELETE,
                 new HttpEntity<>(bearer(otherToken)), String.class);
@@ -103,12 +105,76 @@ class ProductControllerIT {
         return login(adminEmail, adminPassword);
     }
 
+    @Test
+    void vendorHasToBeApprovedBeforeSelling() {
+        String email = "pending-" + UUID.randomUUID() + "@test.com";
+        UserResponseDTO vendor = signUpVendor(email);
+        assertTrue(vendor.getRoles().contains(RoleName.VENDOR));
+        assertTrue(vendor.getRoles().contains(RoleName.CUSTOMER));
+        String vendorToken = login(email, "Vendor@123");
+
+        Map<String, Object> request = new HashMap<>();
+        request.put("title", "Pending Vendor Product");
+        request.put("description", "Should only work after approval");
+        request.put("price", 10.0);
+        request.put("category", Map.of("title", "Test Category", "description", "for approval test"));
+
+        ResponseEntity<String> beforeApproval = restTemplate.postForEntity("/products", new HttpEntity<>(request, bearer(vendorToken)), String.class);
+        assertEquals(HttpStatus.FORBIDDEN, beforeApproval.getStatusCode());
+
+        // only admin can approve
+        ResponseEntity<String> selfApprove = restTemplate.exchange("/admin/vendors/" + vendor.getSysId() + "/approve", HttpMethod.PATCH,
+                new HttpEntity<>(bearer(vendorToken)), String.class);
+        assertEquals(HttpStatus.FORBIDDEN, selfApprove.getStatusCode());
+
+        approveVendor(vendor.getSysId());
+
+        ResponseEntity<Product> afterApproval = restTemplate.postForEntity("/products", new HttpEntity<>(request, bearer(vendorToken)), Product.class);
+        assertEquals(HttpStatus.OK, afterApproval.getStatusCode());
+    }
+
+    @Test
+    void createWithExistingSysIdDoesNotOverwriteThatProduct() {
+        String ownerToken = signUpVendorAndLogin("victim-" + UUID.randomUUID() + "@test.com");
+        String otherToken = signUpVendorAndLogin("attacker-" + UUID.randomUUID() + "@test.com");
+
+        Map<String, Object> request = new HashMap<>();
+        request.put("title", "Original Title");
+        request.put("description", "Owned by first vendor");
+        request.put("price", 10.0);
+        request.put("category", Map.of("title", "Test Category", "description", "for overwrite test"));
+        Product original = restTemplate.postForEntity("/products", new HttpEntity<>(request, bearer(ownerToken)), Product.class).getBody();
+        assertNotNull(original);
+
+        request.put("sysId", original.getSysId());
+        request.put("title", "Hijacked");
+        ResponseEntity<Product> attack = restTemplate.postForEntity("/products", new HttpEntity<>(request, bearer(otherToken)), Product.class);
+        assertEquals(HttpStatus.OK, attack.getStatusCode());
+        assertNotEquals(original.getSysId(), attack.getBody().getSysId());
+
+        Product afterAttack = restTemplate.getForEntity("/products/" + original.getSysId(), Product.class).getBody();
+        assertNotNull(afterAttack);
+        assertEquals("Original Title", afterAttack.getTitle());
+    }
+
     private String signUpVendorAndLogin(String email) {
-        Map<String, String> signUp = Map.of("name", "Test Vendor", "email", email,
-                "password", "Vendor@123", "role", "VENDOR");
-        ResponseEntity<String> res = restTemplate.postForEntity("/auth/signup", signUp, String.class);
-        assertEquals(HttpStatus.CREATED, res.getStatusCode());
+        approveVendor(signUpVendor(email).getSysId());
         return login(email, "Vendor@123");
+    }
+
+    private UserResponseDTO signUpVendor(String email) {
+        Map<String, Object> signUp = Map.of("name", "Test Vendor", "email", email, "password", "Vendor@123",
+                "vendorProfile", Map.of("businessName", "Test Business", "pickupAddress", "Test Address"));
+        ResponseEntity<UserResponseDTO> res = restTemplate.postForEntity("/auth/signup/vendor", signUp, UserResponseDTO.class);
+        assertEquals(HttpStatus.CREATED, res.getStatusCode());
+        assertNotNull(res.getBody());
+        return res.getBody();
+    }
+
+    private void approveVendor(UUID userId) {
+        ResponseEntity<String> res = restTemplate.exchange("/admin/vendors/" + userId + "/approve", HttpMethod.PATCH,
+                new HttpEntity<>(bearer(loginAsAdmin())), String.class);
+        assertEquals(HttpStatus.OK, res.getStatusCode());
     }
 
     private String login(String email, String password) {

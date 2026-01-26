@@ -7,6 +7,8 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import lombok.Data;
 
+import java.util.UUID;
+
 @Data
 @Entity
 public class Product extends BaseModel{
@@ -24,8 +26,8 @@ public class Product extends BaseModel{
     private User vendor;
 
     // only these two vendor fields are shown in the response
-    public Long getVendorId() {
-        return vendor == null ? null : vendor.getId();
+    public UUID getVendorId() {
+        return vendor == null ? null : vendor.getSysId();
     }
 
     public String getVendorName() {

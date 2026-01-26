@@ -1,20 +1,23 @@
 package scaler.project.ecommercemasterbackendproject.services;
 
+import scaler.project.ecommercemasterbackendproject.exceptions.CategoryNotFoundException;
 import scaler.project.ecommercemasterbackendproject.exceptions.ProductAccessDeniedException;
 import scaler.project.ecommercemasterbackendproject.exceptions.ProductNotFoundException;
+import scaler.project.ecommercemasterbackendproject.exceptions.VendorNotApprovedException;
 import scaler.project.ecommercemasterbackendproject.models.Product;
 import scaler.project.ecommercemasterbackendproject.projections.ProductTitleAndDescriptionView;
 
 import java.util.List;
+import java.util.UUID;
 
 public interface ProductService {
 
-    public Product getProductById(Long productId) throws ProductNotFoundException;
+    public Product getProductById(UUID productId) throws ProductNotFoundException;
     public List<Product> getAllProducts();
-    public Product createProduct(Product product, String ownerEmail);
-    public Product updateProduct(Long productId, Product product, String userEmail) throws ProductNotFoundException, ProductAccessDeniedException;
-    public void deleteProduct(Long productId, String userEmail) throws ProductNotFoundException, ProductAccessDeniedException;
+    public Product createProduct(Product product, String ownerEmail) throws VendorNotApprovedException, CategoryNotFoundException;
+    public Product updateProduct(UUID productId, Product product, String userEmail) throws ProductNotFoundException, ProductAccessDeniedException, VendorNotApprovedException, CategoryNotFoundException;
+    public void deleteProduct(UUID productId, String userEmail) throws ProductNotFoundException, ProductAccessDeniedException;
     public List<Product> getProductsByOwner(String ownerEmail);
-    public ProductTitleAndDescriptionView getProductTitleAndDescription(Long projectId);
+    public ProductTitleAndDescriptionView getProductTitleAndDescription(UUID projectId);
 
 }

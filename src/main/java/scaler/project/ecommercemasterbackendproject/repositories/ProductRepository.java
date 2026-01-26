@@ -8,12 +8,13 @@ import scaler.project.ecommercemasterbackendproject.models.Product;
 import scaler.project.ecommercemasterbackendproject.projections.ProductTitleAndDescriptionView;
 
 import java.util.List;
+import java.util.UUID;
 
 @Repository
-public interface ProductRepository extends JpaRepository<Product, Long> {
+public interface ProductRepository extends JpaRepository<Product, UUID> {
 
     List<Product> findAllByVendor_Email(String email);
 
-    @Query("Select p.title as title, p.description as description from Product p where p.id = :productId")
-    ProductTitleAndDescriptionView findTitleAndDescriptionByProductId(@Param("productId") Long productId);
+    @Query("Select p.title as title, p.description as description from Product p where p.sysId = :productId")
+    ProductTitleAndDescriptionView findTitleAndDescriptionByProductId(@Param("productId") UUID productId);
 }
