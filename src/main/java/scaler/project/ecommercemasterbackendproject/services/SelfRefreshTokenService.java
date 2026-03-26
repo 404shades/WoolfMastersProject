@@ -8,21 +8,11 @@ import scaler.project.ecommercemasterbackendproject.models.RefreshToken;
 import scaler.project.ecommercemasterbackendproject.models.User;
 import scaler.project.ecommercemasterbackendproject.repositories.RefreshTokenRepository;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
-import java.util.Base64;
-import java.util.HexFormat;
 
 @Service
 public class SelfRefreshTokenService implements RefreshTokenService {
-    private static final int TOKEN_BYTES = 32;
-
-    private final SecureRandom secureRandom = new SecureRandom();
-
     RefreshTokenRepository refreshTokenRepository;
     long refreshExpirationMs;
 
@@ -35,13 +25,11 @@ public class SelfRefreshTokenService implements RefreshTokenService {
     // the plain token goes to the client once, only its hash is saved
     @Override
     public String createRefreshToken(User user) {
-        byte[] bytes = new byte[TOKEN_BYTES];
-        secureRandom.nextBytes(bytes);
-        String plainToken = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        String plainToken = SecureTokens.generate();
 
         RefreshToken refreshToken = new RefreshToken();
         refreshToken.setUser(user);
-        refreshToken.setTokenHash(hash(plainToken));
+        refreshToken.setTokenHash(SecureTokens.hash(plainToken));
         refreshToken.setExpiresAt(LocalDateTime.now().plus(refreshExpirationMs, ChronoUnit.MILLIS));
         refreshTokenRepository.save(refreshToken);
         return plainToken;
@@ -53,7 +41,7 @@ public class SelfRefreshTokenService implements RefreshTokenService {
     @Override
     @Transactional
     public User consumeRefreshToken(String refreshToken) throws InvalidRefreshTokenException {
-        RefreshToken stored = refreshTokenRepository.findByTokenHash(hash(refreshToken))
+        RefreshToken stored = refreshTokenRepository.findByTokenHash(SecureTokens.hash(refreshToken))
                 .orElseThrow(InvalidRefreshTokenException::new);
 
         if (stored.isRevoked()) {
@@ -72,17 +60,7 @@ public class SelfRefreshTokenService implements RefreshTokenService {
     @Override
     @Transactional
     public void revokeRefreshToken(String refreshToken) {
-        refreshTokenRepository.findByTokenHash(hash(refreshToken))
+        refreshTokenRepository.findByTokenHash(SecureTokens.hash(refreshToken))
                 .ifPresent(stored -> stored.setRevoked(true));
-    }
-
-    // sha-256 and not bcrypt: the token is already long and random, and we have to search by this value
-    private String hash(String token) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            return HexFormat.of().formatHex(digest.digest(token.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 is not available", e);
-        }
     }
 }

@@ -26,11 +26,22 @@ public class User {
     @Column(nullable = false, unique = true)
     private String email;
 
-    // bcrypt hash, never the plain password. kept out of toString so it doesn't end up in logs
+    // bcrypt hash, never the plain password. kept out of toString so it doesn't end up in logs.
+    // null for AUTH0 accounts, they never log in with a password here
     @ToString.Exclude
     @JsonIgnore
-    @Column(nullable = false)
     private String password;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private AuthProvider authProvider = AuthProvider.LOCAL;
+
+    // auth0 user id ("sub" claim), only for AUTH0 accounts. we find these users by sub and not by
+    // email, because the email at google can change and must never be used to join two accounts
+    @JsonIgnore
+    // name is written out, hibernate would make it "auth0sub" because of the digit
+    @Column(name = "auth0_sub", unique = true)
+    private String auth0Sub;
 
     private boolean enabled = true;
 

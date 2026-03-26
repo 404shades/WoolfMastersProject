@@ -29,9 +29,13 @@ public class AppUserDetailsService implements UserDetailsService {
                 .map(role -> new SimpleGrantedAuthority("ROLE_" + role.getName()))
                 .toList();
 
+        // auth0 accounts have no password, spring doesn't allow null so we give an empty one.
+        // bcrypt never matches an empty hash, so /auth/login always fails for these accounts
+        String password = user.getPassword() == null ? "" : user.getPassword();
+
         return org.springframework.security.core.userdetails.User
                 .withUsername(user.getEmail())
-                .password(user.getPassword())
+                .password(password)
                 .authorities(authorities)
                 .disabled(!user.isEnabled())
                 .build();

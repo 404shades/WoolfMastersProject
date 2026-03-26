@@ -9,6 +9,8 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import scaler.project.ecommercemasterbackendproject.exceptions.Auth0LoginException;
+import scaler.project.ecommercemasterbackendproject.exceptions.InvalidLoginCodeException;
 import scaler.project.ecommercemasterbackendproject.exceptions.InvalidRefreshTokenException;
 import scaler.project.ecommercemasterbackendproject.exceptions.UserAlreadyExistsException;
 
@@ -31,6 +33,23 @@ public class AuthExceptionHandler {
         ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, e.getMessage());
         pd.setTitle("Invalid Refresh Token");
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(pd);
+    }
+
+    @ExceptionHandler(InvalidLoginCodeException.class)
+    public ResponseEntity<ProblemDetail> handleInvalidLoginCode(InvalidLoginCodeException e) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, e.getMessage());
+        pd.setTitle("Invalid Login Code");
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(pd);
+    }
+
+    // status comes with the exception: 401 wrong password, 403 email not verified, 429 blocked,
+    // 502 when auth0 is down or set up wrong. errorCode lets the frontend show its own message
+    @ExceptionHandler(Auth0LoginException.class)
+    public ResponseEntity<ProblemDetail> handleAuth0Login(Auth0LoginException e) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(e.getStatus(), e.getMessage());
+        pd.setTitle("Login Failed");
+        pd.setProperty("errorCode", e.getErrorCode());
+        return ResponseEntity.status(e.getStatus()).body(pd);
     }
 
     // same message for wrong email and wrong password
