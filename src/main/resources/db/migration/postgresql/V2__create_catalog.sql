@@ -1,5 +1,3 @@
--- JOINED inheritance (BaseModel -> Product/Category), child tables share sys_id with base_model
-
 CREATE TABLE base_model (
     sys_id UUID PRIMARY KEY,
     title VARCHAR(255),
@@ -11,7 +9,6 @@ CREATE TABLE category (
     CONSTRAINT fk_category_base_model FOREIGN KEY (sys_id) REFERENCES base_model (sys_id)
 );
 
--- vendor_id is the user who added the product
 CREATE TABLE product (
     sys_id UUID PRIMARY KEY,
     price DOUBLE PRECISION,

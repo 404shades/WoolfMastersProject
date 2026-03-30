@@ -1,5 +1,3 @@
--- users table only keeps login details. data specific to a role lives in its own profile table.
-
 CREATE TABLE vendor_profile (
     sys_id UUID PRIMARY KEY,
     user_id UUID NOT NULL UNIQUE,

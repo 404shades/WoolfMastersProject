@@ -84,6 +84,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PUT, "/products/**").hasAnyRole("ADMIN", "VENDOR")
                         .requestMatchers(HttpMethod.DELETE, "/products/**").hasAnyRole("ADMIN", "VENDOR")
                         .requestMatchers("/admin/**").hasRole("ADMIN")
+                        // vendors have the CUSTOMER role too, so they can shop. admin only manages
+                        .requestMatchers("/cart/**", "/cart").hasRole("CUSTOMER")
                         .requestMatchers("/users/me/customer-profile").hasRole("CUSTOMER")
                         // which accounts can be linked (auth0 ones only) is checked in SelfAccountLinkingService
                         .requestMatchers("/users/me/linked-accounts/**").hasRole("CUSTOMER")
