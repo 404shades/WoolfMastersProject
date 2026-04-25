@@ -64,6 +64,23 @@ class ProductControllerIT {
     }
 
     @Test
+    void invalidPriceIsRejectedWithFieldError() {
+        Map<String, Object> request = new HashMap<>();
+        request.put("title", "Negative Price");
+        request.put("description", "should not be saved");
+        request.put("category", Map.of("title", "Test Category", "description", "for price test"));
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(loginAsAdmin());
+
+        for (Object price : new Object[]{-5, 10.999}) {
+            request.put("price", price);
+            ResponseEntity<String> res = restTemplate.postForEntity("/products", new HttpEntity<>(request, headers), String.class);
+            assertEquals(HttpStatus.BAD_REQUEST, res.getStatusCode(), "price " + price);
+            assertTrue(res.getBody().contains("price"), res.getBody());
+        }
+    }
+
+    @Test
     void createProductWithoutTokenIsUnauthorized() {
         Map<String, Object> request = new HashMap<>();
         request.put("title", "No Token Product");

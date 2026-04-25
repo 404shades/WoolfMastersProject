@@ -119,7 +119,7 @@ public class SelfCartService implements CartService {
     }
 
     private void checkCanBuy(User buyer, Product product) throws InvalidCartItemException {
-        if (product.getPrice() == null || product.getPrice() < 0) {
+        if (product.getPrice() == null || product.getPrice().signum() < 0) {
             throw new InvalidCartItemException(product.getSysId(), "This product is not for sale yet");
         }
         // a vendor also has the customer role, but buying their own product makes no sense we are not allowing them for our project
@@ -147,7 +147,7 @@ public class SelfCartService implements CartService {
         BigDecimal total = BigDecimal.ZERO;
         int totalQuantity = 0;
         for (CartItem item : cart.getItems()) {
-            Double price = item.getProduct().getPrice();
+            BigDecimal price = item.getProduct().getPrice();
             CartItemResponseDTO line = new CartItemResponseDTO();
             line.setProductId(item.getProduct().getSysId());
             line.setTitle(item.getProduct().getTitle());
@@ -160,7 +160,7 @@ public class SelfCartService implements CartService {
                 line.setLineTotal(BigDecimal.ZERO.setScale(2));
                 continue;
             }
-            BigDecimal unitPrice = BigDecimal.valueOf(price).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal unitPrice = price.setScale(2, RoundingMode.HALF_UP);
             BigDecimal lineTotal = unitPrice.multiply(BigDecimal.valueOf(item.getQuantity()));
             line.setUnitPrice(unitPrice);
             line.setLineTotal(lineTotal);

@@ -86,6 +86,9 @@ public class SecurityConfig {
                         .requestMatchers("/admin/**").hasRole("ADMIN")
                         // vendors have the CUSTOMER role too, so they can shop. admin only manages
                         .requestMatchers("/cart/**", "/cart").hasRole("CUSTOMER")
+                        .requestMatchers("/orders/**", "/orders").hasRole("CUSTOMER")
+                        // whose items a seller can see or ship is checked in SelfOrderFulfilmentService
+                        .requestMatchers("/vendor/**").hasAnyRole("VENDOR", "ADMIN")
                         .requestMatchers("/users/me/customer-profile").hasRole("CUSTOMER")
                         // which accounts can be linked (auth0 ones only) is checked in SelfAccountLinkingService
                         .requestMatchers("/users/me/linked-accounts/**").hasRole("CUSTOMER")

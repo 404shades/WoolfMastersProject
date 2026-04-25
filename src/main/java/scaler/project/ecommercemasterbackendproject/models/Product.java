@@ -2,17 +2,24 @@ package scaler.project.ecommercemasterbackendproject.models;
 
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import lombok.Data;
 
+import java.math.BigDecimal;
 import java.util.UUID;
 
 @Data
 @Entity
 public class Product extends BaseModel{
-    private Double price;
+    @DecimalMin(value = "0.00", message = "price can't be negative")
+    @Digits(integer = 10, fraction = 2, message = "price can have at most 2 decimal places")
+    @Column(precision = 12, scale = 2)
+    private BigDecimal price;
     @ManyToOne
     @JoinColumn(name = "category_id")
     private Category category;

@@ -1,5 +1,6 @@
 package scaler.project.ecommercemasterbackendproject.controllers;
 
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -43,7 +44,7 @@ public class ProductController {
     }
 
     @PostMapping
-    public Product createProduct(@RequestBody Product product, @AuthenticationPrincipal UserDetails userDetails)
+    public Product createProduct(@Valid @RequestBody Product product, @AuthenticationPrincipal UserDetails userDetails)
             throws VendorNotApprovedException, CategoryNotFoundException {
         return productService.createProduct(product, userDetails.getUsername());
 
@@ -51,7 +52,7 @@ public class ProductController {
 
     @PutMapping("/{id}")
     public Product updateProduct(@PathVariable UUID id,
-                                 @RequestBody Product product,
+                                 @Valid @RequestBody Product product,
                                  @AuthenticationPrincipal UserDetails userDetails)
             throws ProductNotFoundException, ProductAccessDeniedException, VendorNotApprovedException, CategoryNotFoundException {
         return productService.updateProduct(id, product, userDetails.getUsername());
