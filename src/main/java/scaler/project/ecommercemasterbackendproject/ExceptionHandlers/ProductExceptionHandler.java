@@ -8,6 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import scaler.project.ecommercemasterbackendproject.exceptions.CategoryNotFoundException;
+import scaler.project.ecommercemasterbackendproject.exceptions.InsufficientStockException;
 import scaler.project.ecommercemasterbackendproject.exceptions.ProductAccessDeniedException;
 import scaler.project.ecommercemasterbackendproject.exceptions.ProductNotFoundException;
 
@@ -38,5 +39,14 @@ public class ProductExceptionHandler {
         pd.setTitle("Forbidden");
         pd.setProperty("productId", e.getProductId());
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(pd);
+    }
+
+    @ExceptionHandler(InsufficientStockException.class)
+    public ResponseEntity<ProblemDetail> handleInsufficientStock(InsufficientStockException e) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+        pd.setTitle("Insufficient Stock");
+        pd.setProperty("productId", e.getProductId());
+        pd.setProperty("available", e.getAvailable());
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(pd);
     }
 }

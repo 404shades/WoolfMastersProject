@@ -9,7 +9,7 @@ import org.hibernate.annotations.UuidGenerator;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
-// one time code, for google login or to start account linking (see LoginCodePurpose)
+// one time code, for google login or to start account linking
 @Data
 @Entity
 @Table(name = "login_codes")

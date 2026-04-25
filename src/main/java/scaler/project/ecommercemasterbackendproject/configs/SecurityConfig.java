@@ -82,6 +82,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/products/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/products/**").hasAnyRole("ADMIN", "VENDOR")
                         .requestMatchers(HttpMethod.PUT, "/products/**").hasAnyRole("ADMIN", "VENDOR")
+                        .requestMatchers(HttpMethod.PATCH, "/products/**").hasAnyRole("ADMIN", "VENDOR")
                         .requestMatchers(HttpMethod.DELETE, "/products/**").hasAnyRole("ADMIN", "VENDOR")
                         .requestMatchers("/admin/**").hasRole("ADMIN")
                         // vendors have the CUSTOMER role too, so they can shop. admin only manages

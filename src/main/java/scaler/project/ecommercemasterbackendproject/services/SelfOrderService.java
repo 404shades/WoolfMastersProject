@@ -17,8 +17,10 @@ import scaler.project.ecommercemasterbackendproject.models.Product;
 import scaler.project.ecommercemasterbackendproject.repositories.CartRepository;
 import scaler.project.ecommercemasterbackendproject.repositories.CustomerProfileRepository;
 import scaler.project.ecommercemasterbackendproject.repositories.OrderRepository;
+import scaler.project.ecommercemasterbackendproject.repositories.ProductRepository;
 
 import java.math.BigDecimal;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
@@ -27,13 +29,16 @@ public class SelfOrderService implements OrderService {
     OrderRepository orderRepository;
     CartRepository cartRepository;
     CustomerProfileRepository customerProfileRepository;
+    ProductRepository productRepository;
 
     public SelfOrderService(OrderRepository orderRepository,
                             CartRepository cartRepository,
-                            CustomerProfileRepository customerProfileRepository) {
+                            CustomerProfileRepository customerProfileRepository,
+                            ProductRepository productRepository) {
         this.orderRepository = orderRepository;
         this.cartRepository = cartRepository;
         this.customerProfileRepository = customerProfileRepository;
+        this.productRepository = productRepository;
     }
 
     // The cart row is locked for the whole checkout. A double click on "place order" makes the
@@ -70,6 +75,7 @@ public class SelfOrderService implements OrderService {
             total = total.add(item.getLineTotal());
         }
         order.setTotalAmount(total);
+        takeStock(cart);
 
         Order saved = orderRepository.save(order);
         cart.getItems().clear();
@@ -110,6 +116,11 @@ public class SelfOrderService implements OrderService {
 
         order.getItems().forEach(item -> item.setStatus(OrderItemStatus.CANCELLED));
         order.setStatus(OrderStatus.CANCELLED);
+        // the units go back on sale. a product that was deleted meanwhile has nothing to go back to
+        order.getItems().stream()
+                .filter(item -> item.getProduct() != null)
+                .sorted(Comparator.comparing(item -> item.getProduct().getSysId()))
+                .forEach(item -> productRepository.changeStock(item.getProduct().getSysId(), item.getQuantity()));
         return OrderResponseDTO.from(order);
     }
 
@@ -120,6 +131,27 @@ public class SelfOrderService implements OrderService {
                 ? orderRepository.findAllByOrderByCreatedAtDesc()
                 : orderRepository.findAllByStatusOrderByCreatedAtDesc(status);
         return orders.stream().map(OrderResponseDTO::from).toList();
+    }
+
+    // Each product's stock is taken with one update that only works if enough is left
+    // so two customers can't both buy the last unit.
+    // Products always go in the same order (by id): two checkouts with the same products then lock
+    // the rows in the same order and can't end up waiting for each other (a deadlock).
+    // If one product is short the exception rolls back the whole transaction, so the stock
+    // already taken for the other products comes back too.
+    private void takeStock(Cart cart) throws CheckoutException {
+        List<CartItem> items = cart.getItems().stream()
+                .sorted(Comparator.comparing(item -> item.getProduct().getSysId()))
+                .toList();
+        for (CartItem item : items) {
+            Product product = item.getProduct();
+            if (productRepository.takeStock(product.getSysId(), item.getQuantity()) == 0) {
+                int left = productRepository.findStockById(product.getSysId()).orElse(0);
+                throw new CheckoutException("out_of_stock", left == 0
+                        ? "\"" + product.getTitle() + "\" is out of stock, remove it from your cart"
+                        : "Only " + left + " of \"" + product.getTitle() + "\" left, change the quantity in your cart");
+            }
+        }
     }
 
     private String resolveAddress(String email, String shippingAddress) throws CheckoutException {

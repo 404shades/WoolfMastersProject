@@ -110,7 +110,7 @@ public class SelfAuthService implements AuthService {
     }
 
     // called after auth0 has confirmed the google login. we return a one time code and
-    // not the tokens, the browser is redirected with it (see SocialLoginSuccessHandler)
+    // not the tokens, the browser is redirected with it
     @Override
     @Transactional(rollbackFor = Exception.class)
     public String loginWithSocial(Auth0UserDTO socialUser) throws Auth0LoginException {

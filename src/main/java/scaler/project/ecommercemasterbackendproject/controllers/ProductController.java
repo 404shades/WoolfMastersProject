@@ -7,7 +7,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
+import scaler.project.ecommercemasterbackendproject.dtos.StockChangeRequestDTO;
 import scaler.project.ecommercemasterbackendproject.exceptions.CategoryNotFoundException;
+import scaler.project.ecommercemasterbackendproject.exceptions.InsufficientStockException;
 import scaler.project.ecommercemasterbackendproject.exceptions.ProductAccessDeniedException;
 import scaler.project.ecommercemasterbackendproject.exceptions.ProductNotFoundException;
 import scaler.project.ecommercemasterbackendproject.exceptions.VendorNotApprovedException;
@@ -56,6 +58,14 @@ public class ProductController {
                                  @AuthenticationPrincipal UserDetails userDetails)
             throws ProductNotFoundException, ProductAccessDeniedException, VendorNotApprovedException, CategoryNotFoundException {
         return productService.updateProduct(id, product, userDetails.getUsername());
+    }
+
+    @PatchMapping("/{id}/stock")
+    public Product changeStock(@PathVariable UUID id,
+                               @Valid @RequestBody StockChangeRequestDTO request,
+                               @AuthenticationPrincipal UserDetails userDetails)
+            throws ProductNotFoundException, ProductAccessDeniedException, InsufficientStockException {
+        return productService.changeStock(id, request.getChange(), userDetails.getUsername());
     }
 
     @DeleteMapping("/{id}")

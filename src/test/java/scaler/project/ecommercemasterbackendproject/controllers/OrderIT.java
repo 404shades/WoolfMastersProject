@@ -255,6 +255,7 @@ class OrderIT {
         body.put("title", title);
         body.put("description", "for order test");
         body.put("price", new BigDecimal(price));
+        body.put("stock", 100);
         body.put("category", Map.of("title", "Order Category", "description", "for order test"));
         return body;
     }

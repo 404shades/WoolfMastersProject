@@ -196,6 +196,7 @@ class CartIT {
         request.put("title", "Cart Product " + UUID.randomUUID());
         request.put("description", "for cart test");
         request.put("price", price);
+        request.put("stock", 100);
         request.put("category", Map.of("title", "Cart Category", "description", "for cart test"));
         ResponseEntity<Product> res = restTemplate.postForEntity("/products", new HttpEntity<>(request, bearer(token)), Product.class);
         assertEquals(HttpStatus.OK, res.getStatusCode());

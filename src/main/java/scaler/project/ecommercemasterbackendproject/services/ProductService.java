@@ -1,6 +1,7 @@
 package scaler.project.ecommercemasterbackendproject.services;
 
 import scaler.project.ecommercemasterbackendproject.exceptions.CategoryNotFoundException;
+import scaler.project.ecommercemasterbackendproject.exceptions.InsufficientStockException;
 import scaler.project.ecommercemasterbackendproject.exceptions.ProductAccessDeniedException;
 import scaler.project.ecommercemasterbackendproject.exceptions.ProductNotFoundException;
 import scaler.project.ecommercemasterbackendproject.exceptions.VendorNotApprovedException;
@@ -18,6 +19,7 @@ public interface ProductService {
     public Product updateProduct(UUID productId, Product product, String userEmail) throws ProductNotFoundException, ProductAccessDeniedException, VendorNotApprovedException, CategoryNotFoundException;
     public void deleteProduct(UUID productId, String userEmail) throws ProductNotFoundException, ProductAccessDeniedException;
     public List<Product> getProductsByOwner(String ownerEmail);
+    public Product changeStock(UUID productId, int change, String userEmail) throws ProductNotFoundException, ProductAccessDeniedException, InsufficientStockException;
     public ProductTitleAndDescriptionView getProductTitleAndDescription(UUID projectId);
 
 }

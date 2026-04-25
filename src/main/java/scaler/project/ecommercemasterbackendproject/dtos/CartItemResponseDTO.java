@@ -13,4 +13,5 @@ public class CartItemResponseDTO {
     private int quantity;
     private BigDecimal lineTotal;
     private boolean available;
+    private int availableStock;
 }

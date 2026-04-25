@@ -63,6 +63,7 @@ public class SelfCartService implements CartService {
         Optional<CartItem> existing = findItem(cart, productId);
         int newQuantity = quantity + existing.map(CartItem::getQuantity).orElse(0);
         checkQuantity(productId, newQuantity);
+        checkStock(product, newQuantity);
 
         if (existing.isPresent()) {
             existing.get().setQuantity(newQuantity);
@@ -84,6 +85,7 @@ public class SelfCartService implements CartService {
         Cart cart = lockedCart(email);
         CartItem item = findItem(cart, productId).orElseThrow(() -> new CartItemNotFoundException(productId));
         checkQuantity(productId, quantity);
+        checkStock(item.getProduct(), quantity);
         item.setQuantity(quantity);
         return toResponse(cartRepository.save(cart));
     }
@@ -135,6 +137,15 @@ public class SelfCartService implements CartService {
         }
     }
 
+    private void checkStock(Product product, int quantity) throws InvalidCartItemException {
+        if (quantity > product.getStock()) {
+            String message = product.getStock() == 0
+                    ? "This product is out of stock"
+                    : "Only " + product.getStock() + " left in stock";
+            throw new InvalidCartItemException(product.getSysId(), message);
+        }
+    }
+
     private Optional<CartItem> findItem(Cart cart, UUID productId) {
         return cart.getItems().stream()
                 .filter(item -> item.getProduct().getSysId().equals(productId))
@@ -152,7 +163,9 @@ public class SelfCartService implements CartService {
             line.setProductId(item.getProduct().getSysId());
             line.setTitle(item.getProduct().getTitle());
             line.setQuantity(item.getQuantity());
-            line.setAvailable(price != null);
+            line.setAvailableStock(item.getProduct().getStock());
+            // can be ordered as it is now: still for sale and enough left
+            line.setAvailable(price != null && item.getProduct().getStock() >= item.getQuantity());
             response.getItems().add(line);
 
             // the price can be removed after the product was added, then it doesn't count in the total

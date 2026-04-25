@@ -4,6 +4,7 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import scaler.project.ecommercemasterbackendproject.exceptions.CategoryNotFoundException;
+import scaler.project.ecommercemasterbackendproject.exceptions.InsufficientStockException;
 import scaler.project.ecommercemasterbackendproject.exceptions.ProductAccessDeniedException;
 import scaler.project.ecommercemasterbackendproject.exceptions.ProductNotFoundException;
 import scaler.project.ecommercemasterbackendproject.exceptions.VendorNotApprovedException;
@@ -72,6 +73,8 @@ public class SelfProductService implements ProductService {
         existing.setTitle(product.getTitle());
         existing.setDescription(product.getDescription());
         existing.setPrice(product.getPrice());
+        // stock is left out on purpose, an edit form with an old number would undo sales.
+        // it only changes through changeStock, checkout and cancel
         existing.setCategory(resolveCategory(product.getCategory()));
         return productRepository.save(existing);
     }
@@ -82,6 +85,19 @@ public class SelfProductService implements ProductService {
         Product existing = getProductById(productId);
         checkCanModify(existing, findUser(userEmail));
         productRepository.delete(existing);
+    }
+
+    // only the seller who owns the product (or admin), like editing it
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Product changeStock(UUID productId, int change, String userEmail)
+            throws ProductNotFoundException, ProductAccessDeniedException, InsufficientStockException {
+        Product existing = getProductById(productId);
+        checkCanModify(existing, findUser(userEmail));
+        if (productRepository.changeStock(productId, change) == 0) {
+            throw new InsufficientStockException(productId, productRepository.findStockById(productId).orElse(0));
+        }
+        return getProductById(productId);
     }
 
     @Override
