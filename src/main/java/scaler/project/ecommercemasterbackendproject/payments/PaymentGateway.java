@@ -1,0 +1,18 @@
+package scaler.project.ecommercemasterbackendproject.payments;
+
+// What every payment provider has to do for us. PaymentService only knows this interface,
+// so Cashfree, Razorpay or any other provider is one new class that implements it,
+// and nothing else in the app changes.
+// Implementations only translate between our neutral objects and the provider's API,
+// the business rules (who can pay, how much, when an order is PAID) stay in PaymentService.
+public interface PaymentGateway {
+
+    // the name stored with each payment and used in payment.provider, ex: "CASHFREE"
+    String name();
+
+    // starts a payment at the provider and returns what the frontend needs to open its checkout
+    CreatePaymentResult createPayment(CreatePaymentRequest request) throws PaymentGatewayException;
+
+    // asks the provider what happened, the answer we trust (never the browser)
+    PaymentStatusResult fetchStatus(String providerOrderId) throws PaymentGatewayException;
+}

@@ -39,7 +39,8 @@ public class SelfOrderFulfilmentService implements OrderFulfilmentService {
     public VendorOrderItemResponseDTO markShipped(String vendorEmail, UUID itemId)
             throws OrderItemNotFoundException, InvalidOrderStateException {
         OrderItem item = lockedItem(vendorEmail, itemId);
-        if (item.getOrder().getStatus() != OrderStatus.PLACED) {
+        // order should not be shipped before the money is confirmed
+        if (item.getOrder().getStatus() != OrderStatus.PAID) {
             throw new InvalidOrderStateException("This order is " + item.getOrder().getStatus() + ", it can't be shipped");
         }
         moveItem(item, OrderItemStatus.PENDING, OrderItemStatus.SHIPPED);

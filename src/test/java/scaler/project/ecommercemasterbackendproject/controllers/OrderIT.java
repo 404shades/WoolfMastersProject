@@ -140,6 +140,10 @@ class OrderIT {
         UUID itemA = item(order, productA).getItemId();
         UUID itemB = item(order, productB).getItemId();
 
+        // not paid yet, so nothing can be shipped
+        assertEquals(HttpStatus.CONFLICT, move(vendorA, itemA, "ship").getStatusCode());
+        payWithFakeProvider(customer, order.getOrderId());
+
         // a seller sees only their own item, with what they need to ship it
         List<VendorOrderItemResponseDTO> aItems = vendorItems(vendorA);
         assertEquals(1, aItems.size());
@@ -155,7 +159,7 @@ class OrderIT {
         assertEquals(HttpStatus.CONFLICT, cancel(customer, order.getOrderId()).getStatusCode());
 
         assertEquals(HttpStatus.OK, move(vendorA, itemA, "deliver").getStatusCode());
-        assertEquals(OrderStatus.PLACED, myOrder(customer, order.getOrderId()).getStatus());
+        assertEquals(OrderStatus.PAID, myOrder(customer, order.getOrderId()).getStatus());
 
         move(vendorB, itemB, "ship");
         move(vendorB, itemB, "deliver");
@@ -205,6 +209,16 @@ class OrderIT {
 
     private OrderItemResponseDTO item(OrderResponseDTO order, UUID productId) {
         return order.getItems().stream().filter(i -> productId.equals(i.getProductId())).findFirst().orElseThrow();
+    }
+
+    // start a payment, "pay" on the fake provider's side, then verify it like the frontend would
+    private void payWithFakeProvider(String token, UUID orderId) {
+        Map payment = restTemplate.postForEntity("/orders/" + orderId + "/payments",
+                new HttpEntity<>(bearer(token)), Map.class).getBody();
+        restTemplate.postForEntity("/payments/fake/" + payment.get("providerOrderId") + "/complete",
+                new HttpEntity<>(Map.of("success", true), bearer(token)), Void.class);
+        restTemplate.postForEntity("/orders/" + orderId + "/payments/" + payment.get("paymentId") + "/verify",
+                new HttpEntity<>(bearer(token)), Map.class);
     }
 
     private OrderResponseDTO checkout(String token, String address) {
