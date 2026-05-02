@@ -9,6 +9,7 @@ import scaler.project.ecommercemasterbackendproject.dtos.PaymentResponseDTO;
 import scaler.project.ecommercemasterbackendproject.exceptions.InvalidOrderStateException;
 import scaler.project.ecommercemasterbackendproject.exceptions.OrderNotFoundException;
 import scaler.project.ecommercemasterbackendproject.exceptions.PaymentNotFoundException;
+import scaler.project.ecommercemasterbackendproject.models.CustomerProfile;
 import scaler.project.ecommercemasterbackendproject.models.Order;
 import scaler.project.ecommercemasterbackendproject.models.OrderStatus;
 import scaler.project.ecommercemasterbackendproject.models.Payment;
@@ -19,6 +20,7 @@ import scaler.project.ecommercemasterbackendproject.payments.PaymentGateway;
 import scaler.project.ecommercemasterbackendproject.payments.PaymentGatewayException;
 import scaler.project.ecommercemasterbackendproject.payments.PaymentGatewayRegistry;
 import scaler.project.ecommercemasterbackendproject.payments.PaymentStatusResult;
+import scaler.project.ecommercemasterbackendproject.repositories.CustomerProfileRepository;
 import scaler.project.ecommercemasterbackendproject.repositories.OrderRepository;
 import scaler.project.ecommercemasterbackendproject.repositories.PaymentRepository;
 
@@ -34,15 +36,18 @@ public class SelfPaymentService implements PaymentService {
     PaymentRepository paymentRepository;
     OrderRepository orderRepository;
     PaymentGatewayRegistry gatewayRegistry;
+    CustomerProfileRepository customerProfileRepository;
     String currency;
 
     public SelfPaymentService(PaymentRepository paymentRepository,
                               OrderRepository orderRepository,
                               PaymentGatewayRegistry gatewayRegistry,
+                              CustomerProfileRepository customerProfileRepository,
                               @Value("${payment.currency}") String currency) {
         this.paymentRepository = paymentRepository;
         this.orderRepository = orderRepository;
         this.gatewayRegistry = gatewayRegistry;
+        this.customerProfileRepository = customerProfileRepository;
         this.currency = currency;
     }
 
@@ -69,7 +74,7 @@ public class SelfPaymentService implements PaymentService {
 
         CreatePaymentResult result = gateway.createPayment(new CreatePaymentRequest(
                 payment.getSysId(), order.getSysId(), payment.getAmount(), currency,
-                order.getUser().getSysId(), order.getUser().getName(), order.getUser().getEmail()));
+                order.getUser().getSysId(), order.getUser().getName(), order.getUser().getEmail(), customerPhone(email)));
         payment.setProviderOrderId(result.providerOrderId());
 
         PaymentResponseDTO response = PaymentResponseDTO.from(payment);
@@ -137,6 +142,12 @@ public class SelfPaymentService implements PaymentService {
                 }
             }
         }
+    }
+
+    private String customerPhone(String email) {
+        return customerProfileRepository.findByUser_Email(email)
+                .map(CustomerProfile::getPhone)
+                .orElse(null);
     }
 
     // someone else's order gives "not found", like for orders

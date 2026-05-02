@@ -10,6 +10,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import scaler.project.ecommercemasterbackendproject.exceptions.PaymentNotFoundException;
+import scaler.project.ecommercemasterbackendproject.payments.InvalidPaymentRequestException;
 import scaler.project.ecommercemasterbackendproject.payments.PaymentGatewayException;
 
 @Order(Ordered.HIGHEST_PRECEDENCE)
@@ -23,6 +24,13 @@ public class PaymentExceptionHandler {
         pd.setTitle("Payment Not Found");
         pd.setProperty("paymentId", e.getPaymentId());
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(pd);
+    }
+
+    @ExceptionHandler(InvalidPaymentRequestException.class)
+    public ResponseEntity<ProblemDetail> handleInvalidPaymentRequest(InvalidPaymentRequestException e) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
+        pd.setTitle("Payment Not Possible");
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(pd);
     }
 
     // the provider's error can contain internal details, so it is only logged
