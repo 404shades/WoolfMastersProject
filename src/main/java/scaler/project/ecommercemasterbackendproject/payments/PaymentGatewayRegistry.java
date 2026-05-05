@@ -5,6 +5,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -29,6 +30,11 @@ public class PaymentGatewayRegistry {
 
     public PaymentGateway getDefault() {
         return defaultGateway;
+    }
+
+    // for webhooks, where the provider name comes from the url and may be anything
+    public Optional<PaymentGateway> find(String provider) {
+        return Optional.ofNullable(gateways.get(provider.toUpperCase()));
     }
 
     public PaymentGateway get(String provider) throws PaymentGatewayException {

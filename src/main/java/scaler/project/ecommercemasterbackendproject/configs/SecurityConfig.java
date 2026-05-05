@@ -75,6 +75,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/auth/**", "/error").permitAll()
                         .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
+                        // payment providers have no jwt, have made htis public so payment providers can call this webhook endpoint to verify payments
+                        .requestMatchers(HttpMethod.POST, "/payments/webhooks/**").permitAll()
                         // has to be above the public GET rule, rules are checked top to bottom
                         .requestMatchers(HttpMethod.GET, "/products/my").hasAnyRole("ADMIN", "VENDOR")
                         // anyone can browse the catalog, only admin and vendor can change it.

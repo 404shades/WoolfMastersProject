@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import scaler.project.ecommercemasterbackendproject.exceptions.PaymentNotFoundException;
 import scaler.project.ecommercemasterbackendproject.payments.InvalidPaymentRequestException;
+import scaler.project.ecommercemasterbackendproject.payments.InvalidWebhookException;
 import scaler.project.ecommercemasterbackendproject.payments.PaymentGatewayException;
 
 @Order(Ordered.HIGHEST_PRECEDENCE)
@@ -31,6 +32,15 @@ public class PaymentExceptionHandler {
         ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
         pd.setTitle("Payment Not Possible");
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(pd);
+    }
+
+    // no details back, whoever sent a bad webhook doesn't need to know why it failed for security prupise
+    @ExceptionHandler(InvalidWebhookException.class)
+    public ResponseEntity<ProblemDetail> handleInvalidWebhook(InvalidWebhookException e) {
+        log.warn("Rejected payment webhook: {}", e.getMessage());
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, "Invalid webhook");
+        pd.setTitle("Invalid Webhook");
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(pd);
     }
 
     // the provider's error can contain internal details, so it is only logged

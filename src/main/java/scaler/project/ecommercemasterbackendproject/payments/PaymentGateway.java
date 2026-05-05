@@ -1,5 +1,7 @@
 package scaler.project.ecommercemasterbackendproject.payments;
 
+import org.springframework.http.HttpHeaders;
+
 // What every payment provider has to do for us. PaymentService only knows this interface,
 // so Cashfree, Razorpay or any other provider is one new class that implements it,
 // and nothing else in the app changes.
@@ -15,4 +17,12 @@ public interface PaymentGateway {
 
     // asks the provider what happened, the answer we trust (never the browser)
     PaymentStatusResult fetchStatus(String providerOrderId) throws PaymentGatewayException;
+
+    // Checks that a webhook really comes from this provider (its signature) and tells which of
+    // our payments it is about. Nothing else is taken from the body: PaymentService then calls
+    // fetchStatus, so the result is the same as a verify and the body's format doesn't matter.
+    // A provider without webhooks just keeps this default.
+    default PaymentWebhookEvent parseWebhook(HttpHeaders headers, String rawBody) throws InvalidWebhookException {
+        throw new InvalidWebhookException(name() + " doesn't send webhooks");
+    }
 }

@@ -3,6 +3,7 @@ package scaler.project.ecommercemasterbackendproject.services;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import scaler.project.ecommercemasterbackendproject.dtos.PaymentResponseDTO;
@@ -16,14 +17,18 @@ import scaler.project.ecommercemasterbackendproject.models.Payment;
 import scaler.project.ecommercemasterbackendproject.models.PaymentStatus;
 import scaler.project.ecommercemasterbackendproject.payments.CreatePaymentRequest;
 import scaler.project.ecommercemasterbackendproject.payments.CreatePaymentResult;
+import scaler.project.ecommercemasterbackendproject.payments.InvalidWebhookException;
 import scaler.project.ecommercemasterbackendproject.payments.PaymentGateway;
 import scaler.project.ecommercemasterbackendproject.payments.PaymentGatewayException;
 import scaler.project.ecommercemasterbackendproject.payments.PaymentGatewayRegistry;
 import scaler.project.ecommercemasterbackendproject.payments.PaymentStatusResult;
+import scaler.project.ecommercemasterbackendproject.payments.PaymentWebhookEvent;
 import scaler.project.ecommercemasterbackendproject.repositories.CustomerProfileRepository;
 import scaler.project.ecommercemasterbackendproject.repositories.OrderRepository;
 import scaler.project.ecommercemasterbackendproject.repositories.PaymentRepository;
 
+import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -92,12 +97,7 @@ public class SelfPaymentService implements PaymentService {
         Order order = lockedOwnOrder(email, orderId);
         Payment payment = paymentRepository.findBySysIdAndOrder_SysId(paymentId, orderId)
                 .orElseThrow(() -> new PaymentNotFoundException(paymentId));
-        if (payment.getStatus() != PaymentStatus.CREATED) {
-            return PaymentResponseDTO.from(payment);
-        }
-
-        PaymentGateway gateway = gatewayRegistry.get(payment.getProvider());
-        apply(order, payment, gateway.fetchStatus(payment.getProviderOrderId()));
+        refresh(order, payment);
         return PaymentResponseDTO.from(payment);
     }
 
@@ -108,6 +108,59 @@ public class SelfPaymentService implements PaymentService {
         return paymentRepository.findAllByOrder_SysIdOrderByCreatedAtDesc(orderId).stream()
                 .map(PaymentResponseDTO::from)
                 .toList();
+    }
+
+    // A webhook is only a hint that something happened. Once the signature checks out we look
+    // the payment up and ask the provider, exactly like verify, so a fake or replayed webhook
+    // can't mark anything paid. A webhook for a payment we don't know is ignored, not an error,
+    // otherwise the provider would keep sending it again.
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void handleWebhook(String provider, HttpHeaders headers, String rawBody)
+            throws InvalidWebhookException, PaymentGatewayException {
+        PaymentGateway gateway = gatewayRegistry.find(provider)
+                .orElseThrow(() -> new InvalidWebhookException("No payment gateway called " + provider));
+        PaymentWebhookEvent event = gateway.parseWebhook(headers, rawBody);
+        UUID paymentId = paymentRepository.findIdByProviderOrder(gateway.name(), event.providerOrderId()).orElse(null);
+        if (paymentId == null) {
+            log.info("{} webhook for unknown provider order {}, ignored", gateway.name(), event.providerOrderId());
+            return;
+        }
+        refreshPayment(paymentId);
+    }
+
+    // used by the webhook and by PaymentReconciler, so there is no customer to check here
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void refreshPayment(UUID paymentId) throws PaymentGatewayException {
+        UUID orderId = paymentRepository.findOrderIdById(paymentId).orElse(null);
+        if (orderId == null) {
+            return;
+        }
+        Order order = orderRepository.findForUpdateBySysId(orderId).orElseThrow();
+        Payment payment = paymentRepository.findById(paymentId).orElseThrow();
+        refresh(order, payment);
+    }
+
+    // CREATED payments in a time window: old enough that a webhook should have come,
+    // young enough that the provider can still finish them
+    @Override
+    @Transactional(readOnly = true)
+    public List<UUID> findUnfinishedPayments(Duration olderThan, Duration notOlderThan) {
+        LocalDateTime now = LocalDateTime.now();
+        return paymentRepository.findIdsByStatusCreatedBetween(PaymentStatus.CREATED,
+                now.minus(notOlderThan), now.minus(olderThan));
+    }
+
+    // Shared by verify, webhook and the fallback job. The order is already locked and the payment
+    // read after that, so its status is the latest one: when a verify and a webhook come together,
+    // the second one waits, then finds the payment final and leaves it alone.
+    private void refresh(Order order, Payment payment) throws PaymentGatewayException {
+        if (payment.getStatus() != PaymentStatus.CREATED) {
+            return;
+        }
+        PaymentGateway gateway = gatewayRegistry.get(payment.getProvider());
+        apply(order, payment, gateway.fetchStatus(payment.getProviderOrderId()));
     }
 
     // The one place where a provider's answer changes our data. The webhook in the next phase

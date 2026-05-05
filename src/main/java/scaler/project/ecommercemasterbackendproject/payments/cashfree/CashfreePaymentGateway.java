@@ -2,11 +2,14 @@ package scaler.project.ecommercemasterbackendproject.payments.cashfree;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -18,12 +21,20 @@ import scaler.project.ecommercemasterbackendproject.payments.CreatePaymentReques
 import scaler.project.ecommercemasterbackendproject.payments.CreatePaymentResult;
 import scaler.project.ecommercemasterbackendproject.payments.GatewayPaymentStatus;
 import scaler.project.ecommercemasterbackendproject.payments.InvalidPaymentRequestException;
+import scaler.project.ecommercemasterbackendproject.payments.InvalidWebhookException;
 import scaler.project.ecommercemasterbackendproject.payments.PaymentGateway;
 import scaler.project.ecommercemasterbackendproject.payments.PaymentGatewayException;
 import scaler.project.ecommercemasterbackendproject.payments.PaymentStatusResult;
+import scaler.project.ecommercemasterbackendproject.payments.PaymentWebhookEvent;
 
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
 import java.time.Duration;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 
@@ -33,20 +44,26 @@ import java.util.Map;
 public class CashfreePaymentGateway implements PaymentGateway {
     private static final Logger log = LoggerFactory.getLogger(CashfreePaymentGateway.class);
 
+    private static final ObjectMapper JSON = new ObjectMapper();
+
     private final RestClient restClient;
     private final String environment;
+    private final String clientSecret;
+    private final String notifyUrl;
 
     @Autowired
     public CashfreePaymentGateway(RestClient.Builder builder,
                                   @Value("${cashfree.base-url}") String baseUrl,
                                   @Value("${cashfree.client-id}") String clientId,
                                   @Value("${cashfree.client-secret}") String clientSecret,
-                                  @Value("${cashfree.api-version}") String apiVersion) {
-        this(builder.requestFactory(timeouts()).build(), baseUrl, clientId, clientSecret, apiVersion);
+                                  @Value("${cashfree.api-version}") String apiVersion,
+                                  @Value("${cashfree.notify-url}") String notifyUrl) {
+        this(builder.requestFactory(timeouts()).build(), baseUrl, clientId, clientSecret, apiVersion, notifyUrl);
     }
 
     // used by the tests with a fake Cashfree server
-    CashfreePaymentGateway(RestClient restClient, String baseUrl, String clientId, String clientSecret, String apiVersion) {
+    CashfreePaymentGateway(RestClient restClient, String baseUrl, String clientId, String clientSecret, String apiVersion,
+                           String notifyUrl) {
         this.restClient = restClient.mutate()
                 .baseUrl(baseUrl)
                 .defaultHeader("x-client-id", clientId)
@@ -55,6 +72,10 @@ public class CashfreePaymentGateway implements PaymentGateway {
                 .build();
         // the frontend sdk(Mobile app or web app) needs to know which one: Cashfree({ mode: "sandbox" | "production" })
         this.environment = baseUrl.contains("sandbox") ? "sandbox" : "production";
+        // webhooks are signed with the same secret key the api uses
+        this.clientSecret = clientSecret;
+        // Cashfree only calls https urls. empty means: webhooks are set up in the dashboard, or not used
+        this.notifyUrl = notifyUrl == null || notifyUrl.isBlank() ? null : notifyUrl;
     }
 
     @Override
@@ -77,7 +98,8 @@ public class CashfreePaymentGateway implements PaymentGateway {
                         request.customerEmail(),
                         request.customerName()),
                 "Order " + request.orderId(),
-                Map.of("orderId", request.orderId().toString()));
+                Map.of("orderId", request.orderId().toString()),
+                notifyUrl == null ? null : new OrderMeta(notifyUrl));
         try {
             CashfreeOrder order = restClient.post()
                     .uri("/orders")
@@ -122,6 +144,43 @@ public class CashfreePaymentGateway implements PaymentGateway {
             throw translate("get order", e);
         } catch (RestClientException e) {
             throw new PaymentGatewayException("Could not reach Cashfree to get order", e);
+        }
+    }
+
+    // Cashfree signs every webhook: base64(HMAC-SHA256(x-webhook-timestamp + raw body, secret key)).
+    // The raw body exactly as received is needed, json read and written again would not match.
+    // No time limit on the timestamp: Cashfree retries failed deliveries later with the same
+    // signature, and replaying one is harmless because we only use it to ask Cashfree again.
+    @Override
+    public PaymentWebhookEvent parseWebhook(HttpHeaders headers, String rawBody) throws InvalidWebhookException {
+        String signature = headers.getFirst("x-webhook-signature");
+        String timestamp = headers.getFirst("x-webhook-timestamp");
+        if (signature == null || timestamp == null || rawBody == null) {
+            throw new InvalidWebhookException("Cashfree webhook without signature headers");
+        }
+        byte[] expected = Base64.getEncoder().encode(hmacSha256(timestamp + rawBody));
+        // compared in constant time, so the response time doesn't leak how much of it was right
+        if (!MessageDigest.isEqual(expected, signature.getBytes(StandardCharsets.UTF_8))) {
+            throw new InvalidWebhookException("Cashfree webhook signature doesn't match");
+        }
+        try {
+            String orderId = JSON.readTree(rawBody).path("data").path("order").path("order_id").asText(null);
+            if (orderId == null) {
+                throw new InvalidWebhookException("Cashfree webhook without data.order.order_id");
+            }
+            return new PaymentWebhookEvent(orderId);
+        } catch (JsonProcessingException e) {
+            throw new InvalidWebhookException("Cashfree webhook body is not json");
+        }
+    }
+
+    private byte[] hmacSha256(String payload) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(clientSecret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            return mac.doFinal(payload.getBytes(StandardCharsets.UTF_8));
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("HmacSHA256 is not available", e);
         }
     }
 
@@ -190,7 +249,11 @@ public class CashfreePaymentGateway implements PaymentGateway {
                               @JsonProperty("order_currency") String orderCurrency,
                               @JsonProperty("customer_details") CustomerDetails customerDetails,
                               @JsonProperty("order_note") String orderNote,
-                              @JsonProperty("order_tags") Map<String, String> orderTags) {
+                              @JsonProperty("order_tags") Map<String, String> orderTags,
+                              @JsonProperty("order_meta") OrderMeta orderMeta) {
+    }
+
+    record OrderMeta(@JsonProperty("notify_url") String notifyUrl) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)

@@ -2,6 +2,7 @@ package scaler.project.ecommercemasterbackendproject.payments.cashfree;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -11,10 +12,15 @@ import scaler.project.ecommercemasterbackendproject.payments.CreatePaymentReques
 import scaler.project.ecommercemasterbackendproject.payments.CreatePaymentResult;
 import scaler.project.ecommercemasterbackendproject.payments.GatewayPaymentStatus;
 import scaler.project.ecommercemasterbackendproject.payments.InvalidPaymentRequestException;
+import scaler.project.ecommercemasterbackendproject.payments.InvalidWebhookException;
 import scaler.project.ecommercemasterbackendproject.payments.PaymentGatewayException;
 import scaler.project.ecommercemasterbackendproject.payments.PaymentStatusResult;
 
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -35,7 +41,7 @@ class CashfreePaymentGatewayTest {
     void setUp() {
         RestClient.Builder builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
-        gateway = new CashfreePaymentGateway(builder.build(), BASE, "test-app-id", "test-secret", "2025-01-01");
+        gateway = new CashfreePaymentGateway(builder.build(), BASE, "test-app-id", "test-secret", "2025-01-01", "");
     }
 
     @Test
@@ -140,6 +146,65 @@ class CashfreePaymentGatewayTest {
         InvalidPaymentRequestException e = assertThrows(InvalidPaymentRequestException.class,
                 () -> gateway.createPayment(request("9876543210")));
         assertTrue(e.getMessage().contains("order_amount"));
+    }
+
+    @Test
+    void notifyUrlIsSentWhenConfigured() throws Exception {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer otherServer = MockRestServiceServer.bindTo(builder).build();
+        CashfreePaymentGateway withWebhooks = new CashfreePaymentGateway(builder.build(), BASE, "id", "secret", "2025-01-01",
+                "https://shop.example.com/payments/webhooks/cashfree");
+        otherServer.expect(requestTo(BASE + "/orders"))
+                .andExpect(jsonPath("$.order_meta.notify_url").value("https://shop.example.com/payments/webhooks/cashfree"))
+                .andRespond(withSuccess("{\"order_id\":\"x\",\"payment_session_id\":\"s\",\"order_status\":\"ACTIVE\"}", MediaType.APPLICATION_JSON));
+        withWebhooks.createPayment(request("9876543210"));
+        otherServer.verify();
+    }
+
+    // signature built exactly as Cashfree documents it: base64(HMAC-SHA256(timestamp + body, secret key))
+    @Test
+    void webhookWithCashfreeSignatureIsAccepted() throws Exception {
+        String body = "{\"data\":{\"order\":{\"order_id\":\"" + PAYMENT_ID + "\",\"order_amount\":499.5},"
+                + "\"payment\":{\"payment_status\":\"SUCCESS\"}},\"type\":\"PAYMENT_SUCCESS_WEBHOOK\"}";
+        String timestamp = "1795946200000";
+
+        assertEquals(PAYMENT_ID.toString(), gateway.parseWebhook(webhookHeaders(timestamp, sign(timestamp + body, "test-secret")), body).providerOrderId());
+    }
+
+    @Test
+    void webhookWithWrongSignatureOrChangedBodyIsRejected() {
+        String body = "{\"data\":{\"order\":{\"order_id\":\"" + PAYMENT_ID + "\"}}}";
+        String timestamp = "1795946200000";
+        String goodSignature = sign(timestamp + body, "test-secret");
+
+        // someone who doesn't know our secret key
+        assertThrows(InvalidWebhookException.class,
+                () -> gateway.parseWebhook(webhookHeaders(timestamp, sign(timestamp + body, "guessed-secret")), body));
+        // a real signature, but the body was changed (ex: a different order id)
+        assertThrows(InvalidWebhookException.class,
+                () -> gateway.parseWebhook(webhookHeaders(timestamp, goodSignature), body.replace(PAYMENT_ID.toString(), UUID.randomUUID().toString())));
+        // the timestamp is part of what is signed
+        assertThrows(InvalidWebhookException.class,
+                () -> gateway.parseWebhook(webhookHeaders("1795946299999", goodSignature), body));
+        // no signature at all
+        assertThrows(InvalidWebhookException.class, () -> gateway.parseWebhook(new HttpHeaders(), body));
+    }
+
+    private HttpHeaders webhookHeaders(String timestamp, String signature) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.add("x-webhook-timestamp", timestamp);
+        headers.add("x-webhook-signature", signature);
+        return headers;
+    }
+
+    private String sign(String payload, String secret) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            return Base64.getEncoder().encodeToString(mac.doFinal(payload.getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private CreatePaymentRequest request(String phone) {
