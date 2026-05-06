@@ -1,12 +1,32 @@
 package scaler.project.ecommercemasterbackendproject.configs;
 
+import net.javacrumbs.shedlock.core.LockProvider;
+import net.javacrumbs.shedlock.provider.jdbctemplate.JdbcTemplateLockProvider;
+import net.javacrumbs.shedlock.spring.annotation.EnableSchedulerLock;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
-// turns on @Scheduled jobs (PaymentReconciler).
+import javax.sql.DataSource;
+
+// Turns on the cron jobs (PaymentReconciler). With more than one instance of the app running,
+// every instance would start the same job at the same time. ShedLock keeps one row per job in
+// the shedlock table: the first instance takes it and runs, the others see it taken and skip.
 @Configuration
 @EnableScheduling
+@EnableSchedulerLock(defaultLockAtMostFor = "PT10M")
 @ConditionalOnProperty(name = "payment.reconcile.enabled", havingValue = "true")
 public class SchedulingConfig {
+
+    // usingDbTime: lock times come from the database clock, so instances whose clocks
+    // differ a little still agree on when a lock ends
+    @Bean
+    public LockProvider lockProvider(DataSource dataSource) {
+        return new JdbcTemplateLockProvider(JdbcTemplateLockProvider.Configuration.builder()
+                .withJdbcTemplate(new JdbcTemplate(dataSource))
+                .usingDbTime()
+                .build());
+    }
 }

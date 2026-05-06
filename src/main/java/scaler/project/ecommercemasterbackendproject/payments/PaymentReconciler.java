@@ -2,6 +2,7 @@ package scaler.project.ecommercemasterbackendproject.payments;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -12,7 +13,8 @@ import java.util.List;
 import java.util.UUID;
 
 // The fallback for lost webhooks (in case our server was down, network error, wrong notify url):
-// every few minutes, payments that are still CREATED are checked with their provider.
+// a cron job that checks payments still CREATED with their provider (every 5 minutes by default).
+// Only one app instance runs each run
 // It runs only when payment.reconcile.enabled=true is set to true in application.properties
 @Component
 public class PaymentReconciler {
@@ -30,7 +32,11 @@ public class PaymentReconciler {
         this.maxAge = maxAge;
     }
 
-    @Scheduled(fixedDelayString = "${payment.reconcile.interval}", initialDelayString = "${payment.reconcile.interval}")
+    // a cron job: runs at fixed clock times (payment.reconcile.cron), not "x minutes after the last run".
+    // lockAtLeastFor: even a very quick run holds the lock a bit, so an instance whose clock is a
+    // few seconds behind doesn't start the same run again right after
+    @Scheduled(cron = "${payment.reconcile.cron}", zone = "${payment.reconcile.zone}")
+    @SchedulerLock(name = "paymentReconciler", lockAtMostFor = "${payment.reconcile.lock-at-most-for}", lockAtLeastFor = "PT30S")
     public void reconcile() {
         List<UUID> payments = paymentService.findUnfinishedPayments(minAge, maxAge);
         int failed = 0;
