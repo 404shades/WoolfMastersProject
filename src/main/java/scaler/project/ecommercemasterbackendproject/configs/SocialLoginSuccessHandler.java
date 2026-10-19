@@ -70,7 +70,7 @@ public class SocialLoginSuccessHandler implements AuthenticationSuccessHandler {
             log.info("Social login rejected for sub {}: {}", socialUser.getSubject(), e.getMessage());
             return frontendUrl("error", e.getErrorCode());
         } catch (RuntimeException e) {
-            // ex: two first logins of the same customer at once, the unique sub stops the second one
+            // example: two first logins of the same customer at once, the unique sub stops the second one
             log.warn("Social login failed for sub {}", socialUser.getSubject(), e);
             return frontendUrl("error", "login_failed");
         }

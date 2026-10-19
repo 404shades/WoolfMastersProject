@@ -1,6 +1,11 @@
 package scaler.project.ecommercemasterbackendproject.repositories;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -13,7 +18,13 @@ import java.util.Optional;
 import java.util.UUID;
 
 @Repository
-public interface ProductRepository extends JpaRepository<Product, UUID> {
+public interface ProductRepository extends JpaRepository<Product, UUID>, JpaSpecificationExecutor<Product> {
+
+    // category and vendor come in the same query. without this every product on the page
+    // would load its category and vendor with extra queries (the N+1 problem)
+    @Override
+    @EntityGraph(attributePaths = {"category", "vendor"})
+    Page<Product> findAll(Specification<Product> spec, Pageable pageable);
 
     List<Product> findAllByVendor_Email(String email);
 
@@ -31,7 +42,7 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
     int takeStock(@Param("productId") UUID productId, @Param("quantity") int quantity);
 
     // same idea for seller changes and cancelled orders: never below 0, never a lost update.
-    // flush first so changes made before (ex: order set to CANCELLED) are saved and not thrown away
+    // flush first so changes made before exmpl: order set to CANCELLED) are saved and not thrown away
     // by the clear, clear after so the next read of the product sees the new stock
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = "update product set stock = stock + :change where sys_id = :productId and stock + :change >= 0", nativeQuery = true)

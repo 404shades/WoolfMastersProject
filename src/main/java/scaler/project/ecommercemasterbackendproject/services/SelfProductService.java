@@ -1,9 +1,16 @@
 package scaler.project.ecommercemasterbackendproject.services;
 
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import scaler.project.ecommercemasterbackendproject.dtos.PageResponseDTO;
+import scaler.project.ecommercemasterbackendproject.dtos.ProductFilterDTO;
 import scaler.project.ecommercemasterbackendproject.exceptions.CategoryNotFoundException;
+import scaler.project.ecommercemasterbackendproject.exceptions.InvalidProductQueryException;
 import scaler.project.ecommercemasterbackendproject.exceptions.InsufficientStockException;
 import scaler.project.ecommercemasterbackendproject.exceptions.ProductAccessDeniedException;
 import scaler.project.ecommercemasterbackendproject.exceptions.ProductNotFoundException;
@@ -16,8 +23,11 @@ import scaler.project.ecommercemasterbackendproject.projections.ProductTitleAndD
 import scaler.project.ecommercemasterbackendproject.repositories.CategoryRepository;
 import scaler.project.ecommercemasterbackendproject.repositories.ProductRepository;
 import scaler.project.ecommercemasterbackendproject.repositories.UserRepository;
+import scaler.project.ecommercemasterbackendproject.specifications.ProductSpecifications;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service("SelfProductService")
@@ -43,10 +53,56 @@ public class SelfProductService implements ProductService {
                 .orElseThrow(() -> new ProductNotFoundException(404L, "Product not found", productId));
     }
 
-    @Override
-    public List<Product> getAllProducts() {
+    // Sorting only by these fields. Java Spring could sort by any property name the client sends,
+    // and sortBy=vendor.password would put products in the order of their sellers' password hashes,
+    // leaking information through the order alone
+    private static final Map<String, String> SORT_FIELDS = Map.of("title", "title", "price", "price");
 
-        return productRepository.findAll();
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponseDTO<Product> searchProducts(ProductFilterDTO filter, int page, int size, String sortBy, String direction)
+            throws InvalidProductQueryException {
+        String sortField = SORT_FIELDS.get(sortBy.toLowerCase());
+        if (sortField == null) {
+            throw new InvalidProductQueryException("sortBy can be one of " + SORT_FIELDS.keySet());
+        }
+        Sort.Direction sortDirection = Sort.Direction.fromOptionalString(direction)
+                .orElseThrow(() -> new InvalidProductQueryException("direction can be asc or desc"));
+        if (filter.minPrice() != null && filter.maxPrice() != null && filter.minPrice().compareTo(filter.maxPrice()) > 0) {
+            throw new InvalidProductQueryException("minPrice can't be more than maxPrice");
+        }
+
+        // the id breaks ties (same price, same title), so the order is always the same and
+        // a product can't show up on two pages or be skipped between them
+        // titles are compared ignoring case (lower(title) in SQL), else "iPhone" would come after "Lenovo"
+        Sort.Order order = new Sort.Order(sortDirection, sortField);
+        if (sortField.equals("title")) {
+            order = order.ignoreCase();
+        }
+        Sort sort = Sort.by(order).and(Sort.by(Sort.Direction.ASC, "sysId"));
+        Page<Product> result = productRepository.findAll(toSpecification(filter), PageRequest.of(page, size, sort));
+        return PageResponseDTO.from(result);
+    }
+
+    // only the filters the request has, joined with AND
+    private Specification<Product> toSpecification(ProductFilterDTO filter) {
+        List<Specification<Product>> conditions = new ArrayList<>();
+        if (filter.text() != null && !filter.text().isBlank()) {
+            conditions.add(ProductSpecifications.textContains(filter.text()));
+        }
+        if (filter.categoryId() != null) {
+            conditions.add(ProductSpecifications.inCategory(filter.categoryId()));
+        }
+        if (filter.minPrice() != null) {
+            conditions.add(ProductSpecifications.priceAtLeast(filter.minPrice()));
+        }
+        if (filter.maxPrice() != null) {
+            conditions.add(ProductSpecifications.priceAtMost(filter.maxPrice()));
+        }
+        if (Boolean.TRUE.equals(filter.inStock())) {
+            conditions.add(ProductSpecifications.available());
+        }
+        return Specification.allOf(conditions);
     }
 
     @Override

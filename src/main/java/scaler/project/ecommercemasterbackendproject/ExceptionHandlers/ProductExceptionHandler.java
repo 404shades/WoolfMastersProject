@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import scaler.project.ecommercemasterbackendproject.exceptions.CategoryNotFoundException;
 import scaler.project.ecommercemasterbackendproject.exceptions.InsufficientStockException;
+import scaler.project.ecommercemasterbackendproject.exceptions.InvalidProductQueryException;
 import scaler.project.ecommercemasterbackendproject.exceptions.ProductAccessDeniedException;
 import scaler.project.ecommercemasterbackendproject.exceptions.ProductNotFoundException;
 
@@ -39,6 +40,13 @@ public class ProductExceptionHandler {
         pd.setTitle("Forbidden");
         pd.setProperty("productId", e.getProductId());
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(pd);
+    }
+
+    @ExceptionHandler(InvalidProductQueryException.class)
+    public ResponseEntity<ProblemDetail> handleInvalidProductQuery(InvalidProductQueryException e) {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
+        pd.setTitle("Invalid Product Search");
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(pd);
     }
 
     @ExceptionHandler(InsufficientStockException.class)

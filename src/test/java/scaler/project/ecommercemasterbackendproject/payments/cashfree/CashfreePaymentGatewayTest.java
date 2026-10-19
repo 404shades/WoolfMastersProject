@@ -180,7 +180,7 @@ class CashfreePaymentGatewayTest {
         // someone who doesn't know our secret key
         assertThrows(InvalidWebhookException.class,
                 () -> gateway.parseWebhook(webhookHeaders(timestamp, sign(timestamp + body, "guessed-secret")), body));
-        // a real signature, but the body was changed (ex: a different order id)
+        // a real signature, but the body was changed (explan: a different order id)
         assertThrows(InvalidWebhookException.class,
                 () -> gateway.parseWebhook(webhookHeaders(timestamp, goodSignature), body.replace(PAYMENT_ID.toString(), UUID.randomUUID().toString())));
         // the timestamp is part of what is signed

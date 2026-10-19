@@ -1,6 +1,9 @@
 package scaler.project.ecommercemasterbackendproject.controllers;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -8,7 +11,10 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 import scaler.project.ecommercemasterbackendproject.dtos.StockChangeRequestDTO;
+import scaler.project.ecommercemasterbackendproject.dtos.PageResponseDTO;
+import scaler.project.ecommercemasterbackendproject.dtos.ProductFilterDTO;
 import scaler.project.ecommercemasterbackendproject.exceptions.CategoryNotFoundException;
+import scaler.project.ecommercemasterbackendproject.exceptions.InvalidProductQueryException;
 import scaler.project.ecommercemasterbackendproject.exceptions.InsufficientStockException;
 import scaler.project.ecommercemasterbackendproject.exceptions.ProductAccessDeniedException;
 import scaler.project.ecommercemasterbackendproject.exceptions.ProductNotFoundException;
@@ -17,6 +23,7 @@ import scaler.project.ecommercemasterbackendproject.models.Product;
 import scaler.project.ecommercemasterbackendproject.projections.ProductTitleAndDescriptionView;
 import scaler.project.ecommercemasterbackendproject.services.ProductService;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
@@ -34,9 +41,20 @@ public class ProductController {
         return this.productService.getProductById(id);
     }
 
+    // /products?q=phone&categoryId=..&minPrice=100&maxPrice=500&inStock=true&page=0&size=20&sortBy=price&direction=desc
     @GetMapping
-    public List<Product> getAllProducts() {
-        return this.productService.getAllProducts();
+    public PageResponseDTO<Product> getProducts(@RequestParam(required = false) String q,
+                                                @RequestParam(required = false) UUID categoryId,
+                                                @RequestParam(required = false) @DecimalMin("0.00") BigDecimal minPrice,
+                                                @RequestParam(required = false) @DecimalMin("0.00") BigDecimal maxPrice,
+                                                @RequestParam(required = false) Boolean inStock,
+                                                @RequestParam(defaultValue = "0") @Min(0) int page,
+                                                @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
+                                                @RequestParam(defaultValue = "title") String sortBy,
+                                                @RequestParam(defaultValue = "asc") String direction)
+            throws InvalidProductQueryException {
+        ProductFilterDTO filter = new ProductFilterDTO(q, categoryId, minPrice, maxPrice, inStock);
+        return productService.searchProducts(filter, page, size, sortBy, direction);
     }
 
     // products added by the logged in vendor/admin

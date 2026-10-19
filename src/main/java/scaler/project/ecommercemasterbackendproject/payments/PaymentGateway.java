@@ -9,7 +9,7 @@ import org.springframework.http.HttpHeaders;
 // the business rules (who can pay, how much, when an order is PAID) stay in PaymentService.
 public interface PaymentGateway {
 
-    // the name stored with each payment and used in payment.provider, ex: "CASHFREE"
+    // the name stored with each payment and used in payment.provider, example: "CASHFREE"
     String name();
 
     // starts a payment at the provider and returns what the frontend needs to open its checkout

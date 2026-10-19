@@ -153,7 +153,7 @@ public class RazorpayPaymentGateway implements PaymentGateway {
                 return new PaymentStatusResult(GatewayPaymentStatus.PAID, captured.id(), fromPaise(captured.amount()), null);
             }
         } catch (RestClientResponseException e) {
-            // ex: captured in between by auto capture or another of our calls. ask again below
+            // expl: captured in between by auto capture or another of our calls. ask again below
             log.info("Razorpay capture of {} answered {}, checking the order again", authorized.id(), e.getStatusCode());
         }
         return paidResult(order.id());

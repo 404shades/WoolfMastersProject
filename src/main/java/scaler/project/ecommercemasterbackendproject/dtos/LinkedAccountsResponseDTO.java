@@ -4,7 +4,7 @@ import lombok.Data;
 
 import java.util.List;
 
-// auth0 providers now linked to the account, ex: ["auth0", "google-oauth2"]
+// auth0 providers now linked to the account, exmpl: ["auth0", "google-oauth2"]
 @Data
 public class LinkedAccountsResponseDTO {
     private List<String> providers;
