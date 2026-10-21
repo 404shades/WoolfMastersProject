@@ -11,8 +11,10 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.MailSendException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
 import scaler.project.ecommercemasterbackendproject.dtos.LoginResponseDTO;
 import scaler.project.ecommercemasterbackendproject.dtos.OrderResponseDTO;
@@ -21,14 +23,18 @@ import scaler.project.ecommercemasterbackendproject.events.OrderEvent;
 import scaler.project.ecommercemasterbackendproject.events.OrderEventPublisher;
 import scaler.project.ecommercemasterbackendproject.events.OrderEventType;
 import scaler.project.ecommercemasterbackendproject.models.Product;
+import scaler.project.ecommercemasterbackendproject.outbox.OutboxRelay;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -36,7 +42,8 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.*;
 
 // The real order flow, with the sender replaced by a mock that records what would be emailed.
-// Emails go out on another thread after the commit, so checks wait a little (timeout / after)
+// The relay is off in tests (scheduling.enabled=false), so each test runs it itself: first the
+// event must be in the outbox, then the relay delivers it
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class OrderNotificationIT {
 
@@ -49,10 +56,19 @@ class OrderNotificationIT {
     private OrderEventPublisher orderEventPublisher;
 
     @Autowired
+    private OutboxRelay outboxRelay;
+
+    @Autowired
     private TransactionTemplate transactionTemplate;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @MockitoBean
     private NotificationSender sender;
+
+    @Value("${outbox.max-attempts}")
+    private int maxAttempts;
 
     @Value("${admin.email}")
     private String adminEmail;
@@ -69,18 +85,25 @@ class OrderNotificationIT {
         addToCart(customer, product, 2);
 
         OrderResponseDTO order = checkout(customer);
-        verify(sender, timeout(5000)).send(argThat(mail(email, "placed")));
+        outboxRelay.relayDueEvents();
+        verify(sender).send(argThat(mail(email, "placed")));
 
         payWithFakeProvider(customer, order.getOrderId());
-        verify(sender, timeout(5000)).send(argThat(mail(email, "Payment received")));
+        outboxRelay.relayDueEvents();
+        verify(sender).send(argThat(mail(email, "Payment received")));
 
         UUID item = order.getItems().get(0).getItemId();
         assertEquals(HttpStatus.OK, restTemplate.exchange("/vendor/order-items/" + item + "/ship", HttpMethod.PATCH,
                 new HttpEntity<>(bearer(seller)), String.class).getStatusCode());
-        verify(sender, timeout(5000)).send(argThat(mail(email, "on the way")));
+        outboxRelay.relayDueEvents();
+        verify(sender).send(argThat(mail(email, "on the way")));
 
-        // verifying the same payment again finds it already paid, no second "paid" email
-        verify(sender, after(500).times(3)).send(argThat(n -> n.to().equals(email)));
+        // verifying the same payment again finds it already paid, no second "paid" event.
+        // running the relay again doesn't send anything twice either
+        outboxRelay.relayDueEvents();
+        verify(sender, times(3)).send(argThat(n -> n.to().equals(email)));
+        assertEquals(List.of("ORDER_PLACED", "ORDER_PAID", "ORDER_SHIPPED"), eventTypes(order.getOrderId()));
+        assertEquals(List.of("SENT", "SENT", "SENT"), statuses(order.getOrderId()));
     }
 
     @Test
@@ -91,55 +114,121 @@ class OrderNotificationIT {
         OrderResponseDTO order = checkout(customer);
 
         restTemplate.postForEntity("/orders/" + order.getOrderId() + "/cancel", new HttpEntity<>(bearer(customer)), String.class);
-        verify(sender, timeout(5000)).send(argThat(mail(email, "cancelled")));
+        outboxRelay.relayDueEvents();
+        verify(sender).send(argThat(mail(email, "cancelled")));
     }
 
     @Test
-    void emailIsSentOnANotificationThreadNotTheRequestThread() {
-        AtomicReference<String> thread = new AtomicReference<>();
-        doAnswer(call -> {
-            thread.set(Thread.currentThread().getName());
-            return null;
-        }).when(sender).send(any());
-
+    void theEventIsSavedWithTheOrderAndNothingIsSentBeforeTheRelayRuns() {
         String email = newCustomerEmail();
         String customer = login(email, "Customer@123");
         addToCart(customer, createProduct(admin()), 1);
-        checkout(customer);
+        OrderResponseDTO order = checkout(customer);
 
-        verify(sender, timeout(5000)).send(argThat(mail(email, "placed")));
-        assertTrue(thread.get().startsWith("notify-"), thread.get());
+        // the order request itself never talks to the mail server
+        assertEquals(List.of("PENDING"), statuses(order.getOrderId()));
+        verify(sender, never()).send(argThat(n -> n.to().equals(email)));
+
+        outboxRelay.relayDueEvents();
+        assertEquals(List.of("SENT"), statuses(order.getOrderId()));
+        verify(sender).send(argThat(mail(email, "placed")));
     }
 
     @Test
-    void mailServerDownDoesNotFailTheOrder() {
-        doThrow(new MailSendException("SMTP server not reachable")).when(sender).send(any());
-
+    void mailServerDownKeepsTheEventAndTriesAgainLater() {
         String email = newCustomerEmail();
+        // the first try fails, the next one works
+        doThrow(new MailSendException("550 Too many emails per second")).doNothing()
+                .when(sender).send(argThat(n -> n.to().equals(email)));
         String customer = login(email, "Customer@123");
         addToCart(customer, createProduct(admin()), 1);
 
         ResponseEntity<OrderResponseDTO> res = restTemplate.postForEntity("/orders", new HttpEntity<>(ADDRESS, bearer(customer)), OrderResponseDTO.class);
         assertEquals(HttpStatus.CREATED, res.getStatusCode());
-        verify(sender, timeout(5000)).send(argThat(mail(email, "placed")));
-        // the order is still there
-        assertEquals(HttpStatus.OK, restTemplate.exchange("/orders/" + res.getBody().getOrderId(), HttpMethod.GET,
-                new HttpEntity<>(bearer(customer)), String.class).getStatusCode());
+        UUID orderId = res.getBody().getOrderId();
+
+        outboxRelay.relayDueEvents();
+        Map<String, Object> row = outboxRow(orderId);
+        assertEquals("PENDING", row.get("status"));
+        assertEquals(1, row.get("attempts"));
+        assertTrue(((String) row.get("last_error")).contains("Too many emails per second"));
+        assertEquals(true, row.get("waits"), "next try should be in the future");
+
+        // not due yet, so a run right now leaves it alone
+        outboxRelay.relayDueEvents();
+        verify(sender, times(1)).send(argThat(n -> n.to().equals(email)));
+
+        // time passes
+        jdbcTemplate.update("update outbox_events set next_attempt_at = next_attempt_at - interval '1 hour' where aggregate_id = ?", orderId);
+        outboxRelay.relayDueEvents();
+        verify(sender, times(2)).send(argThat(n -> n.to().equals(email)));
+        assertEquals("SENT", outboxRow(orderId).get("status"));
+        assertNull(outboxRow(orderId).get("last_error"));
     }
 
     @Test
-    void eventFromARolledBackTransactionIsNeverSent() {
+    void givesUpAfterTheLastTry() {
         String email = newCustomerEmail();
+        doThrow(new MailSendException("mailbox unavailable")).when(sender).send(argThat(n -> n.to().equals(email)));
+        UUID orderId = publishTestEvent(email);
+
+        // already failed every try but one
+        jdbcTemplate.update("update outbox_events set attempts = ? where aggregate_id = ?", maxAttempts - 1, orderId);
+        outboxRelay.relayDueEvents();
+
+        Map<String, Object> row = outboxRow(orderId);
+        assertEquals("FAILED", row.get("status"));
+        assertEquals(maxAttempts, row.get("attempts"));
+        // FAILED is never picked up again
+        jdbcTemplate.update("update outbox_events set next_attempt_at = next_attempt_at - interval '1 hour' where aggregate_id = ?", orderId);
+        outboxRelay.relayDueEvents();
+        verify(sender, times(1)).send(argThat(n -> n.to().equals(email)));
+    }
+
+    @Test
+    void twoRelaysAtOnceSendEveryEventOnce() throws Exception {
+        // slow sends, so both relays are working at the same time
+        doAnswer(call -> {
+            Thread.sleep(30);
+            return null;
+        }).when(sender).send(any());
+        List<String> emails = new ArrayList<>();
+        for (int i = 0; i < 8; i++) {
+            String email = newCustomerEmail();
+            emails.add(email);
+            publishTestEvent(email);
+        }
+
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        Future<Integer> first = pool.submit(() -> outboxRelay.relayDueEvents());
+        Future<Integer> second = pool.submit(() -> outboxRelay.relayDueEvents());
+        first.get();
+        second.get();
+        pool.shutdown();
+
+        for (String email : emails) {
+            verify(sender, times(1)).send(argThat(n -> n.to().equals(email)));
+        }
+    }
+
+    @Test
+    void eventFromARolledBackTransactionIsNeverSaved() {
+        UUID orderId = UUID.randomUUID();
         transactionTemplate.executeWithoutResult(status -> {
-            orderEventPublisher.publish(new OrderEvent(UUID.randomUUID(), OrderEventType.ORDER_PLACED, UUID.randomUUID(),
-                    email, "Ghost", BigDecimal.TEN, "nowhere", List.of(), Instant.now()));
+            orderEventPublisher.publish(testEvent(orderId, "ghost-" + UUID.randomUUID() + "@test.com"));
             status.setRollbackOnly();
         });
-        verify(sender, after(1000).never()).send(argThat(n -> n.to().equals(email)));
+        assertEquals(List.of(), statuses(orderId));
     }
 
     @Test
-    void failedCheckoutSendsNothing() {
+    void publishingOutsideATransactionIsRefused() {
+        assertThrows(IllegalTransactionStateException.class,
+                () -> orderEventPublisher.publish(testEvent(UUID.randomUUID(), "nobody@test.com")));
+    }
+
+    @Test
+    void failedCheckoutSavesNoEvent() {
         String email = newCustomerEmail();
         String customer = login(email, "Customer@123");
         UUID product = createProduct(admin());
@@ -149,7 +238,31 @@ class OrderNotificationIT {
                 new HttpEntity<>(Map.of("change", -2), bearer(admin())), String.class);
 
         assertEquals(HttpStatus.BAD_REQUEST, restTemplate.postForEntity("/orders", new HttpEntity<>(ADDRESS, bearer(customer)), String.class).getStatusCode());
-        verify(sender, after(1000).never()).send(argThat(n -> n.to().equals(email)));
+        assertEquals(0, jdbcTemplate.queryForObject("select count(*) from outbox_events where payload like ?", Integer.class, "%" + email + "%"));
+    }
+
+    private UUID publishTestEvent(String email) {
+        UUID orderId = UUID.randomUUID();
+        transactionTemplate.executeWithoutResult(status -> orderEventPublisher.publish(testEvent(orderId, email)));
+        return orderId;
+    }
+
+    private OrderEvent testEvent(UUID orderId, String email) {
+        return new OrderEvent(UUID.randomUUID(), OrderEventType.ORDER_PLACED, orderId,
+                email, "Test", BigDecimal.TEN, "nowhere", List.of(), Instant.now());
+    }
+
+    private List<String> eventTypes(UUID orderId) {
+        return jdbcTemplate.queryForList("select event_type from outbox_events where aggregate_id = ? order by created_at", String.class, orderId);
+    }
+
+    private List<String> statuses(UUID orderId) {
+        return jdbcTemplate.queryForList("select status from outbox_events where aggregate_id = ? order by created_at", String.class, orderId);
+    }
+
+    private Map<String, Object> outboxRow(UUID orderId) {
+        return jdbcTemplate.queryForMap("select status, attempts, last_error, next_attempt_at > localtimestamp as waits " +
+                "from outbox_events where aggregate_id = ?", orderId);
     }
 
     // helpers

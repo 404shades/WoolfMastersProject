@@ -85,7 +85,7 @@ public class SelfOrderService implements OrderService {
 
         Order saved = orderRepository.save(order);
         cart.getItems().clear();
-        // listeners only listen about it once this transaction commits, a rolled back checkout sends nothing
+        // saved in this same transaction as the order, a rolled back checkout leaves no event
         orderEventPublisher.publish(OrderEvent.of(OrderEventType.ORDER_PLACED, saved));
         return OrderResponseDTO.from(saved);
     }

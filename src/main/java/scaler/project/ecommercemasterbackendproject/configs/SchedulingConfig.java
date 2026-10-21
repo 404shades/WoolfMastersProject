@@ -11,13 +11,15 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 
 import javax.sql.DataSource;
 
-// Turns on the cron jobs (PaymentReconciler). With more than one instance of the app running,
-// every instance would start the same job at the same time. ShedLock keeps one row per job in
-// the shedlock table: the first instance takes it and runs, the others see it taken and skip.
+// Turns on the scheduled jobs (PaymentReconciler, OutboxRelay). With more than one instance of
+// the app running, every instance would start the same job at the same time. ShedLock keeps one
+// row per job in the shedlock table: the first instance takes it and runs, the others see it taken and skip.
+// scheduling.enabled=false turns all of them off
+// One job alone is turned off by setting its cron to "-"
 @Configuration
 @EnableScheduling
 @EnableSchedulerLock(defaultLockAtMostFor = "PT10M")
-@ConditionalOnProperty(name = "payment.reconcile.enabled", havingValue = "true")
+@ConditionalOnProperty(name = "scheduling.enabled", havingValue = "true", matchIfMissing = true)
 public class SchedulingConfig {
 
     // usingDbTime: lock times come from the database clock, so instances whose clocks

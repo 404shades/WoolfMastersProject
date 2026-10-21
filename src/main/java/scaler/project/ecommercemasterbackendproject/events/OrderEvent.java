@@ -9,8 +9,8 @@ import java.util.List;
 import java.util.UUID;
 
 // "Some event happened to an order". It holds copies of the values, not the full Order entity:
-// the listener runs on another thread after the transaction is over, where the entity can't
-// load its lazy fields any more, and it could have changed by then anyway.
+// it is saved as json in the outbox and handled later by the relay, on another thread, when the
+// entity can't load its lazy fields any more and could have changed anyway.
 // eventId is unique per event, it stops the same event being handled twice.
 // items: the whole order items present
 public record OrderEvent(UUID eventId,

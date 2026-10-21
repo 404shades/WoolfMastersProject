@@ -15,7 +15,7 @@ import java.util.UUID;
 // The fallback for lost webhooks (in case our server was down, network error, wrong notify url):
 // a cron job that checks payments still CREATED with their provider (every 5 minutes by default).
 // Only one app instance runs each run
-// It runs only when payment.reconcile.enabled=true is set to true in application.properties
+// Turn it off with payment.reconcile.cron=- in application.properties
 @Component
 public class PaymentReconciler {
     private static final Logger log = LoggerFactory.getLogger(PaymentReconciler.class);
