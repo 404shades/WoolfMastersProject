@@ -3,6 +3,9 @@ package scaler.project.ecommercemasterbackendproject.services;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import scaler.project.ecommercemasterbackendproject.dtos.VendorOrderItemResponseDTO;
+import scaler.project.ecommercemasterbackendproject.events.OrderEvent;
+import scaler.project.ecommercemasterbackendproject.events.OrderEventPublisher;
+import scaler.project.ecommercemasterbackendproject.events.OrderEventType;
 import scaler.project.ecommercemasterbackendproject.exceptions.InvalidOrderStateException;
 import scaler.project.ecommercemasterbackendproject.exceptions.OrderItemNotFoundException;
 import scaler.project.ecommercemasterbackendproject.models.Order;
@@ -19,10 +22,13 @@ import java.util.UUID;
 public class SelfOrderFulfilmentService implements OrderFulfilmentService {
     OrderItemRepository orderItemRepository;
     OrderRepository orderRepository;
+    OrderEventPublisher orderEventPublisher;
 
-    public SelfOrderFulfilmentService(OrderItemRepository orderItemRepository, OrderRepository orderRepository) {
+    public SelfOrderFulfilmentService(OrderItemRepository orderItemRepository, OrderRepository orderRepository,
+                                      OrderEventPublisher orderEventPublisher) {
         this.orderItemRepository = orderItemRepository;
         this.orderRepository = orderRepository;
+        this.orderEventPublisher = orderEventPublisher;
     }
 
     @Override
@@ -44,6 +50,8 @@ public class SelfOrderFulfilmentService implements OrderFulfilmentService {
             throw new InvalidOrderStateException("This order is " + item.getOrder().getStatus() + ", it can't be shipped");
         }
         moveItem(item, OrderItemStatus.PENDING, OrderItemStatus.SHIPPED);
+        // every seller ships their own items, so the customer gets email about each shipment
+        orderEventPublisher.publish(OrderEvent.of(OrderEventType.ORDER_SHIPPED, item.getOrder(), List.of(item)));
         return VendorOrderItemResponseDTO.from(item);
     }
 

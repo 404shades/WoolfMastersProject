@@ -3,6 +3,9 @@ package scaler.project.ecommercemasterbackendproject.services;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import scaler.project.ecommercemasterbackendproject.dtos.OrderResponseDTO;
+import scaler.project.ecommercemasterbackendproject.events.OrderEvent;
+import scaler.project.ecommercemasterbackendproject.events.OrderEventPublisher;
+import scaler.project.ecommercemasterbackendproject.events.OrderEventType;
 import scaler.project.ecommercemasterbackendproject.exceptions.CheckoutException;
 import scaler.project.ecommercemasterbackendproject.exceptions.InvalidOrderStateException;
 import scaler.project.ecommercemasterbackendproject.exceptions.OrderNotFoundException;
@@ -30,15 +33,18 @@ public class SelfOrderService implements OrderService {
     CartRepository cartRepository;
     CustomerProfileRepository customerProfileRepository;
     ProductRepository productRepository;
+    OrderEventPublisher orderEventPublisher;
 
     public SelfOrderService(OrderRepository orderRepository,
                             CartRepository cartRepository,
                             CustomerProfileRepository customerProfileRepository,
-                            ProductRepository productRepository) {
+                            ProductRepository productRepository,
+                            OrderEventPublisher orderEventPublisher) {
         this.orderRepository = orderRepository;
         this.cartRepository = cartRepository;
         this.customerProfileRepository = customerProfileRepository;
         this.productRepository = productRepository;
+        this.orderEventPublisher = orderEventPublisher;
     }
 
     // The cart row is locked for the whole checkout. A double click on "place order" makes the
@@ -79,6 +85,8 @@ public class SelfOrderService implements OrderService {
 
         Order saved = orderRepository.save(order);
         cart.getItems().clear();
+        // listeners only listen about it once this transaction commits, a rolled back checkout sends nothing
+        orderEventPublisher.publish(OrderEvent.of(OrderEventType.ORDER_PLACED, saved));
         return OrderResponseDTO.from(saved);
     }
 
@@ -121,6 +129,7 @@ public class SelfOrderService implements OrderService {
                 .filter(item -> item.getProduct() != null)
                 .sorted(Comparator.comparing(item -> item.getProduct().getSysId()))
                 .forEach(item -> productRepository.changeStock(item.getProduct().getSysId(), item.getQuantity()));
+        orderEventPublisher.publish(OrderEvent.of(OrderEventType.ORDER_CANCELLED, order));
         return OrderResponseDTO.from(order);
     }
 

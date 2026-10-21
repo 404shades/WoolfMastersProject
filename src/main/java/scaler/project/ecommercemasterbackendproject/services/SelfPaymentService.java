@@ -7,6 +7,9 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import scaler.project.ecommercemasterbackendproject.dtos.PaymentResponseDTO;
+import scaler.project.ecommercemasterbackendproject.events.OrderEvent;
+import scaler.project.ecommercemasterbackendproject.events.OrderEventPublisher;
+import scaler.project.ecommercemasterbackendproject.events.OrderEventType;
 import scaler.project.ecommercemasterbackendproject.exceptions.InvalidOrderStateException;
 import scaler.project.ecommercemasterbackendproject.exceptions.OrderNotFoundException;
 import scaler.project.ecommercemasterbackendproject.exceptions.PaymentNotFoundException;
@@ -42,17 +45,20 @@ public class SelfPaymentService implements PaymentService {
     OrderRepository orderRepository;
     PaymentGatewayRegistry gatewayRegistry;
     CustomerProfileRepository customerProfileRepository;
+    OrderEventPublisher orderEventPublisher;
     String currency;
 
     public SelfPaymentService(PaymentRepository paymentRepository,
                               OrderRepository orderRepository,
                               PaymentGatewayRegistry gatewayRegistry,
                               CustomerProfileRepository customerProfileRepository,
+                              OrderEventPublisher orderEventPublisher,
                               @Value("${payment.currency}") String currency) {
         this.paymentRepository = paymentRepository;
         this.orderRepository = orderRepository;
         this.gatewayRegistry = gatewayRegistry;
         this.customerProfileRepository = customerProfileRepository;
+        this.orderEventPublisher = orderEventPublisher;
         this.currency = currency;
     }
 
@@ -187,6 +193,9 @@ public class SelfPaymentService implements PaymentService {
                 payment.setProviderPaymentId(result.providerPaymentId());
                 if (order.getStatus() == OrderStatus.PLACED) {
                     order.setStatus(OrderStatus.PAID);
+                    // verify, webhook and the cron job all come through here, and only the first
+                    // one finds the order PLACED, so the customer gets one "paid" email
+                    orderEventPublisher.publish(OrderEvent.of(OrderEventType.ORDER_PAID, order));
                 } else {
                     // money arrived for an order that was cancelled or already paid by another
                     // attempt. it has to be refunded, that comes with refunds in a later phase
