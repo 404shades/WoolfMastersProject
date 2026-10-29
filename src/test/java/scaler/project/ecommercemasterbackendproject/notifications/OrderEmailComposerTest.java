@@ -5,6 +5,7 @@ import scaler.project.ecommercemasterbackendproject.events.OrderEvent;
 import scaler.project.ecommercemasterbackendproject.events.OrderEventType;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -14,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class OrderEmailComposerTest {
 
     private static final UUID ORDER_ID = UUID.fromString("3f2a9c1e-0000-0000-0000-000000000000");
-    private final OrderEmailComposer composer = new OrderEmailComposer("INR");
+    private final OrderEmailComposer composer = new OrderEmailComposer("INR", Duration.ofMinutes(30));
 
     @Test
     void placedEmailListsItemsTotalAndAddress() {
@@ -26,6 +27,7 @@ class OrderEmailComposerTest {
         assertTrue(n.body().contains("2 x Pixel Phone  INR 200.00"));
         assertTrue(n.body().contains("Total: INR 250.50"));
         assertTrue(n.body().contains("Shipping to: 12 MG Road, Pune"));
+        assertTrue(n.body().contains("Please pay within 30 minutes"));
     }
 
     @Test
@@ -33,6 +35,7 @@ class OrderEmailComposerTest {
         assertEquals("Payment received for order #3F2A9C1E", composer.compose(event(OrderEventType.ORDER_PAID, "Asha")).subject());
         assertEquals("Items from order #3F2A9C1E are on the way", composer.compose(event(OrderEventType.ORDER_SHIPPED, "Asha")).subject());
         assertEquals("Order #3F2A9C1E cancelled", composer.compose(event(OrderEventType.ORDER_CANCELLED, "Asha")).subject());
+        assertEquals("Order #3F2A9C1E expired", composer.compose(event(OrderEventType.ORDER_EXPIRED, "Asha")).subject());
     }
 
     @Test

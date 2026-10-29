@@ -6,14 +6,18 @@ import scaler.project.ecommercemasterbackendproject.events.OrderEvent;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Duration;
 
 // Turns an order event into the email text.
 @Component
 public class OrderEmailComposer {
     String currency;
+    Duration paymentTimeout;
 
-    public OrderEmailComposer(@Value("${payment.currency}") String currency) {
+    public OrderEmailComposer(@Value("${payment.currency}") String currency,
+                              @Value("${order.payment-timeout}") Duration paymentTimeout) {
         this.currency = currency;
+        this.paymentTimeout = paymentTimeout;
     }
 
     public Notification compose(OrderEvent event) {
@@ -33,6 +37,10 @@ public class OrderEmailComposer {
                             + items(event) + "\nShipping to: " + event.shippingAddress() + "\n");
             case ORDER_CANCELLED -> new Notification(event.customerEmail(), "Order " + number + " cancelled",
                     hello + "Your order " + number + " has been cancelled. It wasn't paid, so nothing was charged.\n");
+            case ORDER_EXPIRED -> new Notification(event.customerEmail(), "Order " + number + " expired",
+                    hello + "We didn't receive the payment for order " + number + " within " + paymentTimeout.toMinutes()
+                            + " minutes, so it has been cancelled. Nothing was charged. If the order was already paid, we will refund the full amount within 3-5 working days.\n"
+                            + "You can place the order again any time.\n");
         };
     }
 

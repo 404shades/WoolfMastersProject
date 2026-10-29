@@ -34,17 +34,20 @@ public class SelfOrderService implements OrderService {
     CustomerProfileRepository customerProfileRepository;
     ProductRepository productRepository;
     OrderEventPublisher orderEventPublisher;
+    UnpaidOrderCloser unpaidOrderCloser;
 
     public SelfOrderService(OrderRepository orderRepository,
                             CartRepository cartRepository,
                             CustomerProfileRepository customerProfileRepository,
                             ProductRepository productRepository,
-                            OrderEventPublisher orderEventPublisher) {
+                            OrderEventPublisher orderEventPublisher,
+                            UnpaidOrderCloser unpaidOrderCloser) {
         this.orderRepository = orderRepository;
         this.cartRepository = cartRepository;
         this.customerProfileRepository = customerProfileRepository;
         this.productRepository = productRepository;
         this.orderEventPublisher = orderEventPublisher;
+        this.unpaidOrderCloser = unpaidOrderCloser;
     }
 
     // The cart row is locked for the whole checkout. A double click on "place order" makes the
@@ -122,13 +125,7 @@ public class SelfOrderService implements OrderService {
             throw new InvalidOrderStateException("Part of this order is already shipped, it can't be cancelled");
         }
 
-        order.getItems().forEach(item -> item.setStatus(OrderItemStatus.CANCELLED));
-        order.setStatus(OrderStatus.CANCELLED);
-        // the units go back on sale. a product that was deleted meanwhile has nothing to go back to
-        order.getItems().stream()
-                .filter(item -> item.getProduct() != null)
-                .sorted(Comparator.comparing(item -> item.getProduct().getSysId()))
-                .forEach(item -> productRepository.changeStock(item.getProduct().getSysId(), item.getQuantity()));
+        unpaidOrderCloser.close(order, OrderStatus.CANCELLED);
         orderEventPublisher.publish(OrderEvent.of(OrderEventType.ORDER_CANCELLED, order));
         return OrderResponseDTO.from(order);
     }

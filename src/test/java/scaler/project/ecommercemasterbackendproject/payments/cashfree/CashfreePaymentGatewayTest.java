@@ -19,6 +19,7 @@ import scaler.project.ecommercemasterbackendproject.payments.PaymentStatusResult
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.math.BigDecimal;
+import java.time.OffsetDateTime;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.UUID;
@@ -58,6 +59,8 @@ class CashfreePaymentGatewayTest {
                 .andExpect(jsonPath("$.customer_details.customer_id").value("aa11bb22cc33dd44ee55ff6677889900"))
                 .andExpect(jsonPath("$.customer_details.customer_phone").value("9876543210"))
                 .andExpect(jsonPath("$.customer_details.customer_email").value("riya@test.com"))
+                // the payment page closes when our time to pay ends, whole seconds with the offset
+                .andExpect(jsonPath("$.order_expiry_time").value("2026-12-01T10:40:00+05:30"))
                 .andRespond(withSuccess("""
                         {"cf_order_id": "2149460581", "order_id": "%s", "order_status": "ACTIVE",
                          "payment_session_id": "session_abc123", "entity": "order"}
@@ -209,6 +212,7 @@ class CashfreePaymentGatewayTest {
 
     private CreatePaymentRequest request(String phone) {
         return new CreatePaymentRequest(PAYMENT_ID, UUID.randomUUID(), new BigDecimal("499.50"), "INR",
-                CUSTOMER_ID, "Riya Sharma", "riya@test.com", phone);
+                CUSTOMER_ID, "Riya Sharma", "riya@test.com", phone,
+                OffsetDateTime.parse("2026-12-01T10:40:00.123+05:30"));
     }
 }

@@ -220,6 +220,6 @@ class RazorpayPaymentGatewayTest {
 
     private CreatePaymentRequest request(BigDecimal amount, String phone) {
         return new CreatePaymentRequest(PAYMENT_ID, UUID.randomUUID(), amount, "INR",
-                UUID.randomUUID(), "Riya Sharma", "riya@test.com", phone);
+                UUID.randomUUID(), "Riya Sharma", "riya@test.com", phone, null);
     }
 }

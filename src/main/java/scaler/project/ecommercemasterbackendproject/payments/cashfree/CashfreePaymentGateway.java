@@ -34,6 +34,9 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -99,7 +102,8 @@ public class CashfreePaymentGateway implements PaymentGateway {
                         request.customerName()),
                 "Order " + request.orderId(),
                 Map.of("orderId", request.orderId().toString()),
-                notifyUrl == null ? null : new OrderMeta(notifyUrl));
+                notifyUrl == null ? null : new OrderMeta(notifyUrl),
+                expiryTime(request.payBefore()));
         try {
             CashfreeOrder order = restClient.post()
                     .uri("/orders")
@@ -235,6 +239,12 @@ public class CashfreePaymentGateway implements PaymentGateway {
         }
     }
 
+    // after this Cashfree marks the order EXPIRED and no payment can be started on it.
+    private static String expiryTime(OffsetDateTime payBefore) {
+        return payBefore == null ? null
+                : payBefore.truncatedTo(ChronoUnit.SECONDS).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME);
+    }
+
     private static SimpleClientHttpRequestFactory timeouts() {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofSeconds(5));
@@ -250,7 +260,8 @@ public class CashfreePaymentGateway implements PaymentGateway {
                               @JsonProperty("customer_details") CustomerDetails customerDetails,
                               @JsonProperty("order_note") String orderNote,
                               @JsonProperty("order_tags") Map<String, String> orderTags,
-                              @JsonProperty("order_meta") OrderMeta orderMeta) {
+                              @JsonProperty("order_meta") OrderMeta orderMeta,
+                              @JsonProperty("order_expiry_time") String orderExpiryTime) {
     }
 
     record OrderMeta(@JsonProperty("notify_url") String notifyUrl) {

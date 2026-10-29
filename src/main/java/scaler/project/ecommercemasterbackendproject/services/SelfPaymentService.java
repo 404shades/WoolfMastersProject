@@ -32,6 +32,7 @@ import scaler.project.ecommercemasterbackendproject.repositories.PaymentReposito
 
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 
@@ -46,6 +47,7 @@ public class SelfPaymentService implements PaymentService {
     PaymentGatewayRegistry gatewayRegistry;
     CustomerProfileRepository customerProfileRepository;
     OrderEventPublisher orderEventPublisher;
+    OrderPaymentWindow paymentWindow;
     String currency;
 
     public SelfPaymentService(PaymentRepository paymentRepository,
@@ -53,12 +55,14 @@ public class SelfPaymentService implements PaymentService {
                               PaymentGatewayRegistry gatewayRegistry,
                               CustomerProfileRepository customerProfileRepository,
                               OrderEventPublisher orderEventPublisher,
+                              OrderPaymentWindow paymentWindow,
                               @Value("${payment.currency}") String currency) {
         this.paymentRepository = paymentRepository;
         this.orderRepository = orderRepository;
         this.gatewayRegistry = gatewayRegistry;
         this.customerProfileRepository = customerProfileRepository;
         this.orderEventPublisher = orderEventPublisher;
+        this.paymentWindow = paymentWindow;
         this.currency = currency;
     }
 
@@ -74,6 +78,10 @@ public class SelfPaymentService implements PaymentService {
         if (order.getStatus() != OrderStatus.PLACED) {
             throw new InvalidOrderStateException("This order is " + order.getStatus() + ", it can't be paid");
         }
+        // the time to pay is over, OrderExpiryJob will close it and release the stock
+        if (LocalDateTime.now().isAfter(paymentWindow.payBy(order))) {
+            throw new InvalidOrderStateException("The time to pay for this order is over, please place the order again");
+        }
 
         PaymentGateway gateway = gatewayRegistry.getDefault();
         Payment payment = new Payment();
@@ -85,7 +93,8 @@ public class SelfPaymentService implements PaymentService {
 
         CreatePaymentResult result = gateway.createPayment(new CreatePaymentRequest(
                 payment.getSysId(), order.getSysId(), payment.getAmount(), currency,
-                order.getUser().getSysId(), order.getUser().getName(), order.getUser().getEmail(), customerPhone(email)));
+                order.getUser().getSysId(), order.getUser().getName(), order.getUser().getEmail(), customerPhone(email),
+                paymentWindow.providerCloses(order).atZone(ZoneId.systemDefault()).toOffsetDateTime()));
         payment.setProviderOrderId(result.providerOrderId());
 
         PaymentResponseDTO response = PaymentResponseDTO.from(payment);

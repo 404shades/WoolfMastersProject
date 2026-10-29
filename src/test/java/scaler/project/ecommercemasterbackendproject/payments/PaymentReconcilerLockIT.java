@@ -27,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"scheduling.enabled=true", "payment.reconcile.cron=0 0 0 1 1 *",
-                "outbox.relay.cron=-", "outbox.cleanup.cron=-"})
+                "outbox.relay.cron=-", "outbox.cleanup.cron=-", "order.expiry.cron=-"})
 class PaymentReconcilerLockIT {
 
     @Autowired
