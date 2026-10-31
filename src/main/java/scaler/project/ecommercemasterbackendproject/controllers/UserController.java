@@ -1,5 +1,10 @@
 package scaler.project.ecommercemasterbackendproject.controllers;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import scaler.project.ecommercemasterbackendproject.configs.OpenApiConfig;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Value;
@@ -33,6 +38,8 @@ import scaler.project.ecommercemasterbackendproject.services.VendorProfileServic
 
 @RestController()
 @RequestMapping("/users")
+@Tag(name = "Users")
+@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 public class UserController {
     UserService userService;
     CustomerProfileService customerProfileService;
@@ -53,17 +60,20 @@ public class UserController {
     }
 
     // logged in user, whatever role they have
+    @Operation(summary = "Who am I")
     @GetMapping("/me")
     public UserResponseDTO getCurrentUser(@AuthenticationPrincipal UserDetails userDetails) {
         return userService.getUserByEmail(userDetails.getUsername());
     }
 
+    @Operation(summary = "See my customer profile (phone, default address)")
     @GetMapping("/me/customer-profile")
     public CustomerProfileResponseDTO getCustomerProfile(@AuthenticationPrincipal UserDetails userDetails)
             throws ProfileNotFoundException {
         return customerProfileService.getProfile(userDetails.getUsername());
     }
 
+    @Operation(summary = "Change my customer profile")
     @PutMapping("/me/customer-profile")
     public CustomerProfileResponseDTO updateCustomerProfile(@Valid @RequestBody CustomerProfileRequestDTO request,
                                                             @AuthenticationPrincipal UserDetails userDetails)
@@ -72,6 +82,9 @@ public class UserController {
     }
 
     // a customer applies to become a vendor, same account and same login
+    @Operation(summary = "Apply to become a seller", description = "An admin has to approve the application.")
+    @ApiResponse(responseCode = "201", description = "Application sent", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "409", description = "Already applied")
     @PostMapping("/me/vendor-profile")
     public ResponseEntity<VendorProfileResponseDTO> applyAsVendor(@Valid @RequestBody VendorProfileRequestDTO request,
                                                                   @AuthenticationPrincipal UserDetails userDetails)
@@ -79,12 +92,14 @@ public class UserController {
         return ResponseEntity.status(HttpStatus.CREATED).body(vendorProfileService.apply(userDetails.getUsername(), request));
     }
 
+    @Operation(summary = "See my seller profile")
     @GetMapping("/me/vendor-profile")
     public VendorProfileResponseDTO getVendorProfile(@AuthenticationPrincipal UserDetails userDetails)
             throws ProfileNotFoundException {
         return vendorProfileService.getProfile(userDetails.getUsername());
     }
 
+    @Operation(summary = "Change my seller profile")
     @PutMapping("/me/vendor-profile")
     public VendorProfileResponseDTO updateVendorProfile(@Valid @RequestBody VendorProfileRequestDTO request,
                                                         @AuthenticationPrincipal UserDetails userDetails)
@@ -94,6 +109,7 @@ public class UserController {
 
     // step 1 of linking google: the frontend opens linkUrl in the browser right away,
     // the customer logs in with google and comes back to the frontend with ?linked=google
+    @Operation(summary = "Start linking my Google login", description = "Returns a URL to open in the browser, the Google login there is then linked to this account.")
     @PostMapping("/me/linked-accounts/google")
     public GoogleLinkStartResponseDTO startGoogleLink(@AuthenticationPrincipal UserDetails userDetails)
             throws Auth0LoginException {
@@ -106,6 +122,7 @@ public class UserController {
     }
 
     // links an auth0 email/password account into the logged in one, the password proves it is theirs
+    @Operation(summary = "Link my email and password login", description = "Proves the password of the other login, then both logins open the same account.")
     @PostMapping("/me/linked-accounts/email")
     public LinkedAccountsResponseDTO linkEmailAccount(@Valid @RequestBody LoginRequestDTO emailLogin,
                                                       @AuthenticationPrincipal UserDetails userDetails,

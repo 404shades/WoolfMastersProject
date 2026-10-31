@@ -27,7 +27,7 @@ class OrderEmailComposerTest {
         assertTrue(n.body().contains("2 x Pixel Phone  INR 200.00"));
         assertTrue(n.body().contains("Total: INR 250.50"));
         assertTrue(n.body().contains("Shipping to: 12 MG Road, Pune"));
-        assertTrue(n.body().contains("Please pay within 30 minutes"));
+        assertTrue(n.body().contains("Complete the payment and the sellers will start packing."));
     }
 
     @Test

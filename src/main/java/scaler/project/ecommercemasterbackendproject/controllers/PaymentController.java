@@ -1,5 +1,10 @@
 package scaler.project.ecommercemasterbackendproject.controllers;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import scaler.project.ecommercemasterbackendproject.configs.OpenApiConfig;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -21,6 +26,8 @@ import java.util.UUID;
 
 @RestController()
 @RequestMapping("/orders/{orderId}/payments")
+@Tag(name = "Payments")
+@SecurityRequirement(name = OpenApiConfig.BEARER_AUTH)
 public class PaymentController {
     PaymentService paymentService;
 
@@ -29,6 +36,10 @@ public class PaymentController {
     }
 
     // no body: the amount and currency come from the order, the provider from the config
+    @Operation(summary = "Start paying for my order", description = "Creates a payment at the provider (Cashfree or Razorpay) for the order's total. `checkoutData` has what the app's checkout SDK needs. A new attempt is allowed after a failed one.")
+    @ApiResponse(responseCode = "201", description = "Payment started, open the provider's checkout with checkoutData", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "409", description = "The order isn't waiting for payment, or its 30 minutes to pay are over")
+    @ApiResponse(responseCode = "502", description = "The payment provider refused or couldn't be reached")
     @PostMapping
     public ResponseEntity<PaymentResponseDTO> startPayment(@PathVariable UUID orderId,
                                                            @AuthenticationPrincipal UserDetails userDetails)
@@ -36,6 +47,7 @@ public class PaymentController {
         return ResponseEntity.status(HttpStatus.CREATED).body(paymentService.startPayment(userDetails.getUsername(), orderId));
     }
 
+    @Operation(summary = "List the payment attempts of my order")
     @GetMapping
     public List<PaymentResponseDTO> getPayments(@PathVariable UUID orderId, @AuthenticationPrincipal UserDetails userDetails)
             throws OrderNotFoundException {
@@ -43,6 +55,9 @@ public class PaymentController {
     }
 
     // the frontend calls this when the customer comes back from the provider's checkout
+    @Operation(summary = "Confirm a payment after the checkout", description = "Call this when the customer comes back from the provider's checkout. The status is asked from the provider, not taken from the app, and the order becomes PAID when the money arrived. Safe to call more than once.")
+    @ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "502", description = "The payment provider couldn't be reached, try again")
     @PostMapping("/{paymentId}/verify")
     public PaymentResponseDTO verifyPayment(@PathVariable UUID orderId, @PathVariable UUID paymentId,
                                             @AuthenticationPrincipal UserDetails userDetails)

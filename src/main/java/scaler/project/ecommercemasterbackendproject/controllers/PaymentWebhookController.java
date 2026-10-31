@@ -1,5 +1,8 @@
 package scaler.project.ecommercemasterbackendproject.controllers;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -17,6 +20,7 @@ import scaler.project.ecommercemasterbackendproject.services.PaymentService;
 // Cashfree's notify url is /payments/webhooks/cashfree
 @RestController
 @RequestMapping("/payments/webhooks")
+@Tag(name = "Payment webhooks")
 public class PaymentWebhookController {
     PaymentService paymentService;
 
@@ -25,6 +29,9 @@ public class PaymentWebhookController {
     }
 
     // the body as a raw String: as described by payment providers razorpay/cashfree
+    @Operation(summary = "Payment notification from a provider (cashfree, razorpay)", description = "Only the signature is trusted: once it checks out, the payment status is asked from the provider like verify does.")
+    @ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "401", description = "Signature missing or wrong")
     @PostMapping("/{provider}")
     public ResponseEntity<Void> receive(@PathVariable String provider,
                                         @RequestHeader HttpHeaders headers,
