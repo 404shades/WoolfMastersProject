@@ -39,8 +39,10 @@ public class OpenApiConfig {
                                 Backend of a multi-vendor shop: catalog, cart, orders, payments (Multiple payment providers including Razorpay and Cashfree) and order emails.
 
                                 **Logging in**
-                                - Customers: `POST /auth/customer/login` (email and password), or Oauth2.0 Social Login (Google/Email-Password) by opening
-                                  `/auth/customer/oauth2/authorization/google` in a browser and exchanging the code with `POST /auth/customer/token`.
+                                - Customers: `POST /auth/customer/signup` (password of 15+ characters), open the confirmation email from Auth0
+                                  (check spam), then `POST /auth/customer/login` (email and password).
+                                - Or Oauth2.0 Social Login (Google): open [/auth/customer/oauth2/authorization/google](/auth/customer/oauth2/authorization/google)
+                                  in this browser. After the Google login you land on a page that shows your access token.
                                 - Admin and sellers: `POST /auth/login`.
                                 - Every login returns an `accessToken`. Click **Authorize** and paste it (without "Bearer").
                                   When it expires, `POST /auth/refresh` gives a new one.

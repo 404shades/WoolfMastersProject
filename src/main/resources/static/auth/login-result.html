@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Login result</title>
+<style>
+  :root { --bg: #f6f7f9; --card: #fff; --text: #1d2330; --muted: #5b6475; --ok: #16794c; --bad: #b42318; --line: #dde1e8; --accent: #2457d6; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #14171c; --card: #1d2128; --text: #e7eaf0; --muted: #a2abbb; --ok: #4cc38a; --bad: #f97066; --line: #313744; --accent: #7aa2ff; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 640px; margin: 48px auto; padding: 0 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 28px; }
+  h1 { font-size: 22px; margin: 0 0 8px; }
+  h1.ok { color: var(--ok); } h1.bad { color: var(--bad); }
+  p, li { color: var(--muted); }
+  ol { padding-left: 20px; }
+  textarea { width: 100%; height: 96px; font: 13px/1.4 ui-monospace, Menlo, monospace; padding: 10px; border: 1px solid var(--line);
+             border-radius: 8px; background: var(--bg); color: var(--text); resize: vertical; word-break: break-all; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+  a.btn, button { display: inline-block; padding: 9px 16px; border-radius: 8px; border: 1px solid var(--accent); font: inherit; cursor: pointer;
+                  background: var(--accent); color: #fff; text-decoration: none; }
+  a.btn.secondary, button.secondary { background: transparent; color: var(--accent); }
+  code { font: 14px ui-monospace, Menlo, monospace; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div class="card">
+    <h1 id="title">Just a moment…</h1>
+    <p id="message"></p>
+
+    <div id="tokens" hidden>
+      <label for="token"><strong>Access token</strong></label>
+      <textarea id="token" readonly></textarea>
+      <div class="row">
+        <button id="copy" type="button">Copy token</button>
+        <a class="btn secondary" href="/swagger-ui.html">Open the API docs</a>
+      </div>
+      <ol>
+        <li>In the API docs click <strong>Authorize</strong> and paste the token (without "Bearer").</li>
+        <li>Every endpoint with a lock now works as you. The token is valid for <span id="minutes"></span> minutes.</li>
+        <li>When it runs out, log in again, or call <code>POST /auth/refresh</code> with your refresh token.</li>
+      </ol>
+      <details>
+        <summary>Refresh token</summary>
+        <textarea id="refresh" readonly></textarea>
+      </details>
+    </div>
+
+    <div id="next" class="row" hidden>
+      <a class="btn" id="primary" href="/auth/customer/oauth2/authorization/google">Log in with Google</a>
+      <a class="btn secondary" href="/swagger-ui.html">Open the API docs</a>
+    </div>
+  </div>
+</main>
+<script>
+(function () {
+  var params = new URLSearchParams(window.location.search);
+  var title = document.getElementById("title");
+  var message = document.getElementById("message");
+
+  // the one-time code must not stay in the address bar or the browser history
+  if (window.location.search) {
+    window.history.replaceState(null, "", window.location.pathname);
+  }
+
+  function show(ok, heading, text, showNext) {
+    title.textContent = heading;
+    title.className = ok ? "ok" : "bad";
+    message.textContent = text;
+    document.getElementById("next").hidden = !showNext;
+  }
+
+  // what each error code from the login and linking flows means for the person in front of it
+  var errors = {
+    email_not_verified: ["Email not confirmed yet", "Open the confirmation link Auth0 sent to your email (check spam too), then log in again."],
+    account_exists: ["This email already has an account", "Log in with that account (email and password). You can link Google to it afterwards."],
+    account_disabled: ["Account disabled", "This account was disabled by an admin."],
+    local_account: ["This account can't be linked", "Only customer accounts that log in through Auth0 can link Google."],
+    already_linked: ["Already linked", "These two logins already open the same account."],
+    account_in_use: ["Google login already in use", "That Google login has its own account here, so it can't be linked to this one."],
+    link_expired: ["Linking link expired", "Start linking again from the API (POST /users/me/linked-accounts/google) and open the new link right away."],
+    link_failed: ["Linking didn't work", "Something went wrong while linking, please try again."],
+    login_failed: ["Login didn't work", "The login was cancelled or something went wrong. Please try again."]
+  };
+
+  // Auth0's "verify your email" link (when its Redirect To points here) sends success=true|false
+  if (params.has("success")) {
+    if (params.get("success") === "true") {
+      show(true, "Email confirmed", "You can log in now: POST /auth/customer/login with your email and password, or log in with Google.", true);
+    } else {
+      show(false, "This confirmation link didn't work", params.get("message") || "It may have expired or been used already. Log in again to get a new one.", true);
+    }
+    return;
+  }
+
+  if (params.get("linked") === "google") {
+    show(true, "Google is linked", "From now on Google and your email and password open the same account. You can close this page.", false);
+    document.getElementById("next").hidden = false;
+    document.getElementById("primary").hidden = true;
+    return;
+  }
+
+  if (params.has("error")) {
+    var known = errors[params.get("error")] || errors.login_failed;
+    show(false, known[0], known[1], true);
+    return;
+  }
+
+  var code = params.get("code");
+  if (!code) {
+    show(true, "Customer login", "Log in with Google to get an access token for the API, or use POST /auth/customer/login in the API docs.", true);
+    title.className = "";
+    return;
+  }
+
+  // the code works once and only for a few minutes, so it is exchanged right away
+  fetch("/auth/customer/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code: code })
+  }).then(function (res) {
+    return res.json().then(function (body) { return { ok: res.ok, body: body }; });
+  }).then(function (result) {
+    if (!result.ok) {
+      show(false, "This login link was already used or has expired", "Log in with Google again to get a new one.", true);
+      return;
+    }
+    show(true, "You're logged in", "Here is your access token for the API.", false);
+    document.getElementById("token").value = result.body.accessToken;
+    document.getElementById("refresh").value = result.body.refreshToken;
+    document.getElementById("minutes").textContent = Math.round((result.body.expiresInMs || 0) / 60000);
+    document.getElementById("tokens").hidden = false;
+  }).catch(function () {
+    show(false, "Couldn't reach the server", "Check your connection and log in with Google again.", true);
+  });
+
+  document.getElementById("copy").addEventListener("click", function () {
+    var button = this;
+    navigator.clipboard.writeText(document.getElementById("token").value).then(function () {
+      button.textContent = "Copied";
+      setTimeout(function () { button.textContent = "Copy token"; }, 1500);
+    });
+  });
+})();
+</script>
+</body>
+</html>

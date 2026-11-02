@@ -97,7 +97,7 @@ public class AuthController {
 
     // last step of google login: the frontend sends the one time code from the redirect url.
     // starting the login is GET /auth/customer/oauth2/authorization/google, handled by spring security
-    @Operation(summary = "Exchange the Google login code for tokens", description = "After Google login the browser comes back to the app with a one-time `code`. Send it here to get the tokens. A code works once and only for a short time.")
+    @Operation(summary = "Exchange the Google login code for tokens", description = "After Google login the browser comes back with a one-time `code`. The app's own result page (/auth/login-result.html) makes this call itself, a frontend sends the code here. A code works once and only for a short time.")
     @ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "401", description = "Code unknown, expired or already used")
     @PostMapping("/customer/token")

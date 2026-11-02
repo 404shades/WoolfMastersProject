@@ -64,6 +64,19 @@ class SocialLoginRedirectIT {
         String location = result.getResponse().getRedirectedUrl();
         assertNotNull(location);
         assertTrue(location.contains("error=login_failed"), location);
+        // without a frontend the flow ends on the app's own result page, on whatever address it runs
+        assertTrue(location.startsWith("/auth/login-result.html?"), location);
+    }
+
+    @Test
+    void resultPageIsServedWithoutLogin() throws Exception {
+        MvcResult result = mockMvc.perform(get("/auth/login-result.html"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String html = result.getResponse().getContentAsString();
+        assertTrue(result.getResponse().getContentType().startsWith("text/html"), result.getResponse().getContentType());
+        // it exchanges the one-time code itself
+        assertTrue(html.contains("/auth/customer/token"));
     }
 
     @Test
