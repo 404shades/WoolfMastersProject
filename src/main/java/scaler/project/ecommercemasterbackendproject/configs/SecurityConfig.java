@@ -74,6 +74,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/auth/**", "/error").permitAll()
                         .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
+                        // the container and the hosting platform check this, only up/down is shown
+                        .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll()
                         // payment providers have no jwt, have made htis public so payment providers can call this webhook endpoint to verify payments
                         .requestMatchers(HttpMethod.POST, "/payments/webhooks/**").permitAll()
                         // has to be above the public GET rule, rules are checked top to bottom

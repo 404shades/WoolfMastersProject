@@ -1,0 +1,12 @@
+target/
+.git/
+.idea/
+*.iml
+.vscode/
+http/
+.DS_Store
+HELP.md
+deploy_plan.sh
+.env
+.env.*
+!.env.example

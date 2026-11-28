@@ -39,3 +39,6 @@ deploy_plan.sh
 
 # Local HTTP client test files
 http/
+
+# local settings with real keys (see .env.example)
+.env

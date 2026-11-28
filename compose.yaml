@@ -1,0 +1,43 @@
+# The whole backend on one machine: Postgres + the app.
+#   cp .env.example .env      then fill in the values
+#   docker compose up --build
+# API on http://localhost:8080, docs on http://localhost:8080/swagger-ui.html
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-spring_ecommerce}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    # not published to the host: only the app talks to the database.
+    # to look inside: docker compose exec db psql -U postgres spring_ecommerce
+
+  app:
+    build: .
+    image: ecommerce-backend:local
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      # the database is the "db" service on the compose network, not localhost
+      POSTGRES_URL: db
+      POSTGRES_PORT: 5432
+      # no defaults for these on purpose: the app must not start with the development values
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env}
+    ports:
+      # APP_PORT=8081 docker compose up   when 8080 is taken on your machine
+      - "${APP_PORT:-8080}:8080"
+    restart: unless-stopped
+
+volumes:
+  db-data:
