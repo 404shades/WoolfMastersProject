@@ -181,6 +181,19 @@
                     </annotationProcessorPaths>
                 </configuration>
             </plugin>
+            <!-- maven runs only *Test / *Tests classes by default, our integration tests are *IT.
+                 listed here so a plain ./mvnw test runs all of them -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <includes>
+                        <include>**/*Test.java</include>
+                        <include>**/*Tests.java</include>
+                        <include>**/*IT.java</include>
+                    </includes>
+                </configuration>
+            </plugin>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
