@@ -42,3 +42,16 @@ http/
 
 # local settings with real keys (see .env.example)
 .env
+
+### Terraform ###
+# provider downloads, state (may hold sensitive values) and saved plans
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+crash.log
+# local overrides, real values never go in git
+*.auto.tfvars
+override.tf
+*_override.tf

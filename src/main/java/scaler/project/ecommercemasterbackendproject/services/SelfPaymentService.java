@@ -178,8 +178,7 @@ public class SelfPaymentService implements PaymentService {
         apply(order, payment, gateway.fetchStatus(payment.getProviderOrderId()));
     }
 
-    // The one place where a provider's answer changes our data. The webhook in the next phase
-    // will use it too, so both paths follow exactly the same rules.
+    // The one place where a provider's answer changes our data.
     private void apply(Order order, Payment payment, PaymentStatusResult result) {
         switch (result.status()) {
             case PENDING -> {
@@ -207,7 +206,7 @@ public class SelfPaymentService implements PaymentService {
                     orderEventPublisher.publish(OrderEvent.of(OrderEventType.ORDER_PAID, order));
                 } else {
                     // money arrived for an order that was cancelled or already paid by another
-                    // attempt. it has to be refunded, that comes with refunds in a later phase
+                    // attempt. it has to be refunded
                     log.warn("Payment {} succeeded but order {} is {}, needs a refund",
                             payment.getSysId(), order.getSysId(), order.getStatus());
                 }
