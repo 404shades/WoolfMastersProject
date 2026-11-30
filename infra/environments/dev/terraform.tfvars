@@ -11,6 +11,16 @@ database_storage_gb            = 20
 database_multi_az              = false
 database_backup_retention_days = 7
 
+domain_name     = "ecommerce-api.rohantech.tech"
+certificate_arn = "arn:aws:acm:ap-south-1:701843239687:certificate/b47d7cb9-cbda-46d7-ba1a-fef9d54e4ede"
+
+task_cpu      = 512
+task_memory   = 1024
+desired_count = 1
+
+auth0_domain     = "dev-gy3xcn1rq6x1c2o2.us.auth0.com"
+payment_provider = "RAZORPAY"
+
 custom_tags = {
   Owner = "404shades"
 }

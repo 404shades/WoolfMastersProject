@@ -37,3 +37,23 @@ output "database" {
     password_secret = module.rds.master_user_secret_arn
   }
 }
+
+output "app_url" {
+  description = "Public address of the API"
+  value       = local.app_url
+}
+
+output "alb_dns_name" {
+  description = "Load balancer address: the domain's CNAME record points here"
+  value       = module.alb.alb_dns_name
+}
+
+output "ecs" {
+  description = "Where the app runs"
+  value = {
+    cluster   = module.ecs_cluster.cluster_name
+    service   = module.ecs_service.service_name
+    log_group = module.ecs_service.log_group_name
+    image     = "${data.aws_ecr_repository.app.repository_url}:${var.image_tag}"
+  }
+}

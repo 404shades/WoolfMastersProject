@@ -69,6 +69,7 @@ jobs:
           set -o pipefail
           terraform plan -input=false -no-color -lock-timeout=120s \
             -var-file="environments/${TF_ENVIRONMENT}/terraform.tfvars" \
+            -var="image_tag=${{ github.sha }}" \
             | tee plan.txt
 
       # the plan on the run's summary page, so a reviewer sees it without opening logs

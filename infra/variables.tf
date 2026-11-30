@@ -135,3 +135,137 @@ variable "database_backup_retention_days" {
   type        = number
   default     = 7
 }
+
+# ============================================================================
+# LOAD BALANCER & DOMAIN VARIABLES
+# ============================================================================
+
+variable "domain_name" {
+  description = "Public domain of the API (its DNS CNAME points to the load balancer), empty uses the load balancer's own address"
+  type        = string
+  default     = ""
+}
+
+variable "certificate_arn" {
+  description = "ACM certificate for domain_name (same region), empty serves plain http"
+  type        = string
+  default     = ""
+}
+
+# ============================================================================
+# ECS VARIABLES
+# ============================================================================
+
+variable "image_tag" {
+  description = "Image tag to run, the git sha the pipeline pushed to ECR"
+  type        = string
+
+  validation {
+    condition     = length(var.image_tag) > 0
+    error_message = "image_tag is required (the pipeline passes the git sha)."
+  }
+}
+
+variable "task_cpu" {
+  description = "Task CPU units (1024 = 1 vCPU)"
+  type        = number
+  default     = 512
+}
+
+variable "task_memory" {
+  description = "Task memory in MB (the app uses about 400 MB)"
+  type        = number
+  default     = 1024
+}
+
+variable "desired_count" {
+  description = "Number of running tasks"
+  type        = number
+  default     = 1
+}
+
+variable "ecs_container_insights" {
+  description = "Per-task CPU/memory metrics in CloudWatch (costs extra)"
+  type        = bool
+  default     = false
+}
+
+variable "log_retention_days" {
+  description = "Days the app's logs are kept in CloudWatch"
+  type        = number
+  default     = 14
+}
+
+# ============================================================================
+# APP SETTINGS
+# ============================================================================
+
+variable "auth0_domain" {
+  description = "Auth0 tenant domain, ex: dev-xxxx.us.auth0.com"
+  type        = string
+}
+
+variable "admin_email" {
+  description = "Email of the first admin account (its password is the ADMIN_PASSWORD secret)"
+  type        = string
+  default     = "admin@ecommerce.com"
+}
+
+variable "payment_provider" {
+  description = "Default payment provider: RAZORPAY or CASHFREE"
+  type        = string
+  default     = "RAZORPAY"
+
+  validation {
+    condition     = contains(["RAZORPAY", "CASHFREE"], var.payment_provider)
+    error_message = "payment_provider must be RAZORPAY or CASHFREE."
+  }
+}
+
+variable "notification_channel" {
+  description = "Order emails: email (SMTP) or log"
+  type        = string
+  default     = "email"
+}
+
+variable "mail_host" {
+  description = "SMTP host for order emails"
+  type        = string
+  default     = "sandbox.smtp.mailtrap.io"
+}
+
+variable "mail_port" {
+  description = "SMTP port"
+  type        = number
+  default     = 2525
+}
+
+variable "mail_from" {
+  description = "Sender address of order emails"
+  type        = string
+  default     = "orders@ecommerce.local"
+}
+
+variable "app_secret_names" {
+  description = "Secret settings the app reads from SSM (/<project>/<env>/<NAME>), written there by the pipeline from GitHub secrets"
+  type        = list(string)
+  default = [
+    "JWT_SECRET",
+    "ADMIN_PASSWORD",
+    "AUTH0_CLIENT_ID",
+    "AUTH0_CLIENT_SECRET",
+    "RAZORPAY_KEY_ID",
+    "RAZORPAY_KEY_SECRET",
+    "RAZORPAY_WEBHOOK_SECRET",
+    "CASHFREE_CLIENT_ID",
+    "CASHFREE_CLIENT_SECRET",
+    "MAIL_USERNAME",
+    "MAIL_PASSWORD",
+  ]
+}
+
+variable "extra_environment_variables" {
+  description = "More plain settings for the app, they override the ones set here"
+  type        = map(string)
+  default     = {}
+}
