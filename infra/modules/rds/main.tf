@@ -21,8 +21,8 @@ resource "aws_db_parameter_group" "main" {
   description = "Postgres ${var.engine_major_version} settings of ${var.identifier}"
 
   parameter {
-    name  = "rds.force_ssl"
-    value = "1"
+    name         = "rds.force_ssl"
+    value        = "1"
     apply_method = "pending-reboot"
   }
 
