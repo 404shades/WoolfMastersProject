@@ -14,6 +14,8 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import scaler.project.ecommercemasterbackendproject.models.PaymentStatus;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import scaler.project.ecommercemasterbackendproject.dtos.PaymentResponseDTO;
 import scaler.project.ecommercemasterbackendproject.exceptions.InvalidOrderStateException;
 import scaler.project.ecommercemasterbackendproject.exceptions.OrderNotFoundException;
@@ -36,7 +38,7 @@ public class PaymentController {
     }
 
     // no body: the amount and currency come from the order, the provider from the config
-    @Operation(summary = "Start paying for my order", description = "Creates a payment at the provider (Cashfree or Razorpay) for the order's total. `checkoutData` has what the app's checkout SDK needs. A new attempt is allowed after a failed one.")
+    @Operation(summary = "Start paying for my order", description = "Creates a payment at the provider (Cashfree or Razorpay) for the order's total. Open `checkoutUrl` in a browser to pay on the app's own checkout page, or use `checkoutData` with the provider's SDK in your own frontend. A new attempt is allowed after a failed one.")
     @ApiResponse(responseCode = "201", description = "Payment started, open the provider's checkout with checkoutData", useReturnTypeSchema = true)
     @ApiResponse(responseCode = "409", description = "The order isn't waiting for payment, or its 30 minutes to pay are over")
     @ApiResponse(responseCode = "502", description = "The payment provider refused or couldn't be reached")
@@ -44,14 +46,29 @@ public class PaymentController {
     public ResponseEntity<PaymentResponseDTO> startPayment(@PathVariable UUID orderId,
                                                            @AuthenticationPrincipal UserDetails userDetails)
             throws OrderNotFoundException, InvalidOrderStateException, PaymentGatewayException {
-        return ResponseEntity.status(HttpStatus.CREATED).body(paymentService.startPayment(userDetails.getUsername(), orderId));
+        PaymentResponseDTO payment = paymentService.startPayment(userDetails.getUsername(), orderId);
+        payment.setCheckoutUrl(checkoutUrl(payment.getPaymentId()));
+        return ResponseEntity.status(HttpStatus.CREATED).body(payment);
     }
 
     @Operation(summary = "List the payment attempts of my order")
     @GetMapping
     public List<PaymentResponseDTO> getPayments(@PathVariable UUID orderId, @AuthenticationPrincipal UserDetails userDetails)
             throws OrderNotFoundException {
-        return paymentService.getPayments(userDetails.getUsername(), orderId);
+        List<PaymentResponseDTO> payments = paymentService.getPayments(userDetails.getUsername(), orderId);
+        payments.stream()
+                .filter(p -> p.getStatus() == PaymentStatus.CREATED)
+                .forEach(p -> p.setCheckoutUrl(checkoutUrl(p.getPaymentId())));
+        return payments;
+    }
+
+    // the app's own checkout page, on the address this request came in on (the live domain behind
+    // the load balancer, localhost on a laptop)
+    private String checkoutUrl(UUID paymentId) {
+        return ServletUriComponentsBuilder.fromCurrentContextPath()
+                .path("/payments/checkout.html")
+                .queryParam("payment", paymentId)
+                .toUriString();
     }
 
     // the frontend calls this when the customer comes back from the provider's checkout

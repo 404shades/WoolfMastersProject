@@ -24,6 +24,8 @@ public class PaymentResponseDTO {
     private String providerPaymentId;
     private String failureReason;
     private Map<String, String> checkoutData;
+    // the app's own checkout page for this payment: open it in a browser to pay
+    private String checkoutUrl;
     private LocalDateTime createdAt;
 
     public static PaymentResponseDTO from(Payment payment) {

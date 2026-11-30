@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Checkout</title>
+<!--
+  The app's own checkout page: /payments/checkout.html?payment=<payment id>
+  The link comes from POST /orders/{id}/payments (checkoutUrl). No login: the payment id is a
+  random UUID only the customer got. The page opens the provider's window (Razorpay or Cashfree),
+  then asks the server to check the payment with the provider, so the browser is never trusted.
+  Everything from the server or the url is shown with textContent, never as html.
+-->
+<style>
+  :root { --bg: #f6f7f9; --card: #fff; --text: #1d2330; --muted: #5b6475; --ok: #16794c; --bad: #b42318; --line: #dde1e8; --accent: #2457d6; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #14171c; --card: #1d2128; --text: #e7eaf0; --muted: #a2abbb; --ok: #4cc38a; --bad: #f97066; --line: #313744; --accent: #7aa2ff; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 560px; margin: 48px auto; padding: 0 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 28px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h1.ok { color: var(--ok); } h1.bad { color: var(--bad); }
+  p, li, .muted { color: var(--muted); }
+  .amount { font-size: 34px; font-weight: 650; margin: 16px 0 4px; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; margin: 16px 0; }
+  dt { color: var(--muted); } dd { margin: 0; }
+  button, a.btn { display: inline-block; padding: 11px 20px; border-radius: 8px; border: 1px solid var(--accent); font: inherit; cursor: pointer;
+                  background: var(--accent); color: #fff; text-decoration: none; }
+  button[disabled] { opacity: .6; cursor: default; }
+  .hint { margin-top: 20px; padding: 12px 14px; border: 1px dashed var(--line); border-radius: 8px; font-size: 14px; }
+  code { font: 14px ui-monospace, Menlo, monospace; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div class="card">
+    <h1 id="title">Loading payment…</h1>
+    <p id="message"></p>
+
+    <div id="details" hidden>
+      <div class="amount" id="amount"></div>
+      <dl>
+        <dt>Order</dt><dd id="order"></dd>
+        <dt>Pay with</dt><dd id="provider"></dd>
+        <dt>Status</dt><dd id="status"></dd>
+        <dt>Pay before</dt><dd id="deadline"></dd>
+      </dl>
+      <button id="pay" type="button" hidden>Pay</button>
+      <a class="btn" href="/swagger-ui.html" id="docs" hidden>Back to the API docs</a>
+    </div>
+
+    <div class="hint" id="hint" hidden></div>
+  </div>
+</main>
+<script>
+(function () {
+  var paymentId = new URLSearchParams(window.location.search).get("payment");
+  var title = document.getElementById("title");
+  var message = document.getElementById("message");
+  var payButton = document.getElementById("pay");
+  var polling = false;
+
+  function headline(text, kind) {
+    title.textContent = text;
+    title.className = kind || "";
+  }
+
+  function money(amount, currency) {
+    try {
+      return new Intl.NumberFormat("en-IN", { style: "currency", currency: currency }).format(Number(amount));
+    } catch (e) {
+      return currency + " " + amount;
+    }
+  }
+
+  // test-mode details for the provider in use, so a reviewer can pay without a real card
+  var hints = {
+    RAZORPAY: "Test mode, nothing is charged. Razorpay first asks for a mobile number (use your own). "
+      + "Then choose Netbanking, pick any bank, and click Success (or Failure to see a failed payment) on the test bank page. "
+      + "Test cards also work: razorpay.com/docs/payments/payments/test-card-details.",
+    CASHFREE: "Sandbox: pay with UPI ID testsuccess@gocash (or testfailure@gocash to see a failed payment)."
+  };
+
+  function render(c) {
+    document.getElementById("details").hidden = false;
+    document.getElementById("amount").textContent = money(c.amount, c.currency);
+    document.getElementById("order").textContent = c.orderNumber;
+    document.getElementById("provider").textContent = c.provider;
+    document.getElementById("status").textContent = c.status + " (order " + c.orderStatus + ")";
+    document.getElementById("deadline").textContent = c.payBefore ? new Date(c.payBefore).toLocaleString() : "-";
+    var hint = document.getElementById("hint");
+    if (hints[c.provider]) { hint.textContent = hints[c.provider]; hint.hidden = false; }
+
+    payButton.hidden = true;
+    document.getElementById("docs").hidden = true;
+    if (c.status === "SUCCESS") {
+      headline("Paid ✓", "ok");
+      message.textContent = "The payment was received and the order is " + c.orderStatus + ". You can close this page.";
+      document.getElementById("docs").hidden = false;
+    } else if (c.status === "FAILED") {
+      headline("Payment failed", "bad");
+      message.textContent = (c.failureReason || "The payment didn't go through.")
+        + " Start a new payment for the order (POST /orders/{id}/payments) to get a new link.";
+      document.getElementById("docs").hidden = false;
+    } else if (c.checkoutData) {
+      headline("Complete your payment");
+      message.textContent = "";
+      payButton.textContent = "Pay " + money(c.amount, c.currency);
+      payButton.hidden = false;
+      payButton.disabled = false;
+      payButton.onclick = function () { openProvider(c); };
+    } else if (!polling) {
+      headline("This payment can't be paid any more", "bad");
+      message.textContent = "The order is " + c.orderStatus + " or the time to pay is over.";
+      document.getElementById("docs").hidden = false;
+    }
+  }
+
+  function loadScript(src) {
+    return new Promise(function (resolve, reject) {
+      var s = document.createElement("script");
+      s.src = src; s.onload = resolve; s.onerror = function () { reject(new Error("Could not load " + src)); };
+      document.head.appendChild(s);
+    });
+  }
+
+  function openProvider(c) {
+    payButton.disabled = true;
+    var d = c.checkoutData;
+    if (c.provider === "RAZORPAY") {
+      loadScript("https://checkout.razorpay.com/v1/checkout.js").then(function () {
+        var rzp = new window.Razorpay({
+          key: d.keyId,
+          order_id: d.razorpayOrderId,
+          amount: d.amount,
+          currency: d.currency,
+          name: "Ecommerce Master Backend",
+          description: "Order " + c.orderNumber + " (test mode)",
+          handler: function () { poll(); },
+          modal: { ondismiss: function () { poll(); } }
+        });
+        rzp.on("payment.failed", function () { poll(); });
+        rzp.open();
+      }).catch(showError);
+    } else if (c.provider === "CASHFREE") {
+      loadScript("https://sdk.cashfree.com/js/v3/cashfree.js").then(function () {
+        var cashfree = window.Cashfree({ mode: d.environment });
+        return cashfree.checkout({ paymentSessionId: d.paymentSessionId, redirectTarget: "_modal" });
+      }).then(function () { poll(); }).catch(showError);
+    } else {
+      headline("No checkout window for " + c.provider, "bad");
+      message.textContent = "This provider has no browser checkout.";
+    }
+  }
+
+  // asks the server, which asks the provider. stops once the payment is final
+  function poll() {
+    polling = true;
+    payButton.disabled = true;
+    headline("Checking the payment…");
+    message.textContent = "Waiting for " + document.getElementById("provider").textContent + " to confirm.";
+    var tries = 0;
+    (function next() {
+      tries++;
+      fetch("/payments/checkout/" + encodeURIComponent(paymentId) + "/refresh", { method: "POST" })
+        .then(function (r) { return r.json(); })
+        .then(function (c) {
+          if (c.status === "SUCCESS" || c.status === "FAILED") { polling = false; render(c); return; }
+          if (tries >= 40) {
+            polling = false;
+            headline("Still waiting for confirmation");
+            message.textContent = "The provider hasn't confirmed yet. Refresh this page in a minute, the server keeps checking.";
+            return;
+          }
+          setTimeout(next, 3000);
+        })
+        .catch(function () { if (tries < 40) { setTimeout(next, 3000); } else { showError(); } });
+    })();
+  }
+
+  function showError(e) {
+    payButton.disabled = false;
+    headline("Something went wrong", "bad");
+    message.textContent = (e && e.message) || "Couldn't reach the server, check your connection and refresh.";
+  }
+
+  if (!paymentId) {
+    headline("No payment given", "bad");
+    message.textContent = "Open the checkoutUrl you got from POST /orders/{id}/payments.";
+    return;
+  }
+
+  fetch("/payments/checkout/" + encodeURIComponent(paymentId))
+    .then(function (r) {
+      if (r.status === 404) { throw new Error("This payment doesn't exist. Check the link."); }
+      if (!r.ok) { throw new Error("The server answered " + r.status + ", try again in a moment."); }
+      return r.json();
+    })
+    .then(render)
+    .catch(showError);
+})();
+</script>
+</body>
+</html>

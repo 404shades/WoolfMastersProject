@@ -103,6 +103,16 @@ public class RazorpayPaymentGateway implements PaymentGateway {
         }
     }
 
+    // everything Razorpay's checkout needs is ours already: the public key id and its order id
+    @Override
+    public Map<String, String> checkoutData(String providerOrderId, BigDecimal amount, String currency) {
+        return Map.of(
+                "keyId", keyId,
+                "razorpayOrderId", providerOrderId,
+                "amount", String.valueOf(toPaise(amount)),
+                "currency", currency);
+    }
+
     // The ORDER decides: "paid" only after a payment was captured, "created" is
     // still pending. "attempted" can mean a failed try (the customer can try again) or a payment
     // that is authorized but not captured yet.

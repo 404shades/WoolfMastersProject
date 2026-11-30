@@ -1,6 +1,7 @@
 package scaler.project.ecommercemasterbackendproject.services;
 
 import scaler.project.ecommercemasterbackendproject.dtos.PaymentResponseDTO;
+import scaler.project.ecommercemasterbackendproject.dtos.PublicCheckoutDTO;
 import scaler.project.ecommercemasterbackendproject.exceptions.InvalidOrderStateException;
 import scaler.project.ecommercemasterbackendproject.exceptions.OrderNotFoundException;
 import scaler.project.ecommercemasterbackendproject.exceptions.PaymentNotFoundException;
@@ -20,5 +21,7 @@ public interface PaymentService {
     public void handleWebhook(String provider, HttpHeaders headers, String rawBody) throws InvalidWebhookException, PaymentGatewayException;
     public void refreshPayment(UUID paymentId) throws PaymentGatewayException;
     public List<UUID> findUnfinishedPayments(Duration olderThan, Duration notOlderThan);
+    public PublicCheckoutDTO getCheckout(UUID paymentId) throws PaymentNotFoundException, PaymentGatewayException;
+    public PublicCheckoutDTO refreshCheckout(UUID paymentId) throws PaymentNotFoundException, PaymentGatewayException;
 
 }

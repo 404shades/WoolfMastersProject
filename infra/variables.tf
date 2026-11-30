@@ -218,13 +218,13 @@ variable "admin_email" {
 }
 
 variable "payment_provider" {
-  description = "Default payment provider: RAZORPAY or CASHFREE"
+  description = "Payment provider for new payments: RAZORPAY, CASHFREE, or RANDOM (each payment picks one of them)"
   type        = string
   default     = "RAZORPAY"
 
   validation {
-    condition     = contains(["RAZORPAY", "CASHFREE"], var.payment_provider)
-    error_message = "payment_provider must be RAZORPAY or CASHFREE."
+    condition     = contains(["RAZORPAY", "CASHFREE", "RANDOM"], var.payment_provider)
+    error_message = "payment_provider must be RAZORPAY, CASHFREE or RANDOM."
   }
 }
 
@@ -267,7 +267,14 @@ variable "app_secret_names" {
     "CASHFREE_CLIENT_SECRET",
     "MAIL_USERNAME",
     "MAIL_PASSWORD",
+    "DEMO_SELLER_PASSWORD",
   ]
+}
+
+variable "demo_data_enabled" {
+  description = "Create an approved demo seller and a small catalog on startup, so reviewers can shop right away"
+  type        = bool
+  default     = false
 }
 
 variable "extra_environment_variables" {

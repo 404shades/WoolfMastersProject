@@ -7,6 +7,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import scaler.project.ecommercemasterbackendproject.dtos.PaymentResponseDTO;
+import scaler.project.ecommercemasterbackendproject.dtos.PublicCheckoutDTO;
 import scaler.project.ecommercemasterbackendproject.events.OrderEvent;
 import scaler.project.ecommercemasterbackendproject.events.OrderEventPublisher;
 import scaler.project.ecommercemasterbackendproject.events.OrderEventType;
@@ -34,6 +35,7 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 // The payment rules, the same for every provider. The provider itself is behind PaymentGateway,
@@ -155,6 +157,52 @@ public class SelfPaymentService implements PaymentService {
         Order order = orderRepository.findForUpdateBySysId(orderId).orElseThrow();
         Payment payment = paymentRepository.findById(paymentId).orElseThrow();
         refresh(order, payment);
+    }
+
+    // The public checkout page (/payments/checkout.html?payment=<id>). The payment id is a random
+    // UUID only the customer got (in startPayment's checkoutUrl), it works like a payment link.
+    // The provider's window opens only while the payment can still be paid
+    @Override
+    @Transactional(readOnly = true)
+    public PublicCheckoutDTO getCheckout(UUID paymentId) throws PaymentNotFoundException, PaymentGatewayException {
+        Payment payment = paymentRepository.findById(paymentId).orElseThrow(() -> new PaymentNotFoundException(paymentId));
+        Order order = payment.getOrder();
+        boolean payable = payment.getStatus() == PaymentStatus.CREATED
+                && order.getStatus() == OrderStatus.PLACED
+                && LocalDateTime.now().isBefore(paymentWindow.providerCloses(order));
+        Map<String, String> checkoutData = payable
+                ? gatewayRegistry.get(payment.getProvider()).checkoutData(payment.getProviderOrderId(), payment.getAmount(), payment.getCurrency())
+                : null;
+        return checkout(payment, checkoutData);
+    }
+
+    // The page polls this after the provider's window closes. The server asks the provider itself,
+    // like verify and the webhook, so nothing the browser says is trusted. A payment that is
+    // already final is answered from our own data
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public PublicCheckoutDTO refreshCheckout(UUID paymentId) throws PaymentNotFoundException, PaymentGatewayException {
+        if (paymentRepository.findOrderIdById(paymentId).isEmpty()) {
+            throw new PaymentNotFoundException(paymentId);
+        }
+        refreshPayment(paymentId);
+        Payment payment = paymentRepository.findById(paymentId).orElseThrow(() -> new PaymentNotFoundException(paymentId));
+        return checkout(payment, null);
+    }
+
+    private PublicCheckoutDTO checkout(Payment payment, Map<String, String> checkoutData) {
+        Order order = payment.getOrder();
+        return new PublicCheckoutDTO(
+                payment.getSysId(),
+                "#" + order.getSysId().toString().substring(0, 8).toUpperCase(),
+                payment.getProvider(),
+                payment.getStatus(),
+                order.getStatus(),
+                payment.getAmount(),
+                payment.getCurrency(),
+                paymentWindow.providerCloses(order),
+                payment.getFailureReason(),
+                checkoutData);
     }
 
     // CREATED payments in a time window: old enough that a webhook should have come,

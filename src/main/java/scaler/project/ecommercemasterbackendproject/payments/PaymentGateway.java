@@ -1,5 +1,8 @@
 package scaler.project.ecommercemasterbackendproject.payments;
 
+import java.math.BigDecimal;
+import java.util.Map;
+
 import org.springframework.http.HttpHeaders;
 
 // What every payment provider has to do for us. PaymentService only knows this interface,
@@ -17,6 +20,11 @@ public interface PaymentGateway {
 
     // asks the provider what happened, the answer we trust (never the browser)
     PaymentStatusResult fetchStatus(String providerOrderId) throws PaymentGatewayException;
+
+    // what a checkout page needs to open the provider's payment window for a payment started
+    default Map<String, String> checkoutData(String providerOrderId, BigDecimal amount, String currency) throws PaymentGatewayException {
+        throw new PaymentGatewayException(name() + " has no browser checkout");
+    }
 
     // Checks that a webhook really comes from this provider (its signature) and tells which of
     // our payments it is about. Nothing else is taken from the body: PaymentService then calls

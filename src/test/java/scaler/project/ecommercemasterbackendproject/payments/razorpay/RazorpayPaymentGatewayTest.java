@@ -23,6 +23,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.UUID;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
@@ -42,6 +43,18 @@ class RazorpayPaymentGatewayTest {
         RestClient.Builder builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
         gateway = new RazorpayPaymentGateway(builder.build(), BASE, "rzp_test_key", "key-secret", "webhook-secret");
+    }
+
+    @Test
+    void checkoutDataIsBuiltWithoutCallingRazorpayAndHasNoSecret() {
+        Map<String, String> data = gateway.checkoutData("order_live_1", new BigDecimal("1499.50"), "INR");
+
+        assertEquals("rzp_test_key", data.get("keyId"));
+        assertEquals("order_live_1", data.get("razorpayOrderId"));
+        assertEquals("149950", data.get("amount"));
+        assertEquals("INR", data.get("currency"));
+        assertFalse(data.containsValue("key-secret"), "the secret key must never reach a browser");
+        server.verify();
     }
 
     @Test

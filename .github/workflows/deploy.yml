@@ -224,6 +224,7 @@ jobs:
           CASHFREE_CLIENT_SECRET: ${{ secrets.CASHFREE_CLIENT_SECRET }}
           MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
           MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
+          DEMO_SELLER_PASSWORD: ${{ secrets.DEMO_SELLER_PASSWORD }}
         run: |
           set -euo pipefail
           umask 077
@@ -238,7 +239,8 @@ jobs:
           done
           for name in JWT_SECRET ADMIN_PASSWORD AUTH0_CLIENT_ID AUTH0_CLIENT_SECRET \
                       RAZORPAY_KEY_ID RAZORPAY_KEY_SECRET RAZORPAY_WEBHOOK_SECRET \
-                      CASHFREE_CLIENT_ID CASHFREE_CLIENT_SECRET MAIL_USERNAME MAIL_PASSWORD; do
+                      CASHFREE_CLIENT_ID CASHFREE_CLIENT_SECRET MAIL_USERNAME MAIL_PASSWORD \
+                      DEMO_SELLER_PASSWORD; do
             value="${!name:-not-configured}"
             current="$(aws ssm get-parameter --name "${SSM_PATH}${name}" --with-decryption \
                          --query Parameter.Value --output text 2>/dev/null || true)"

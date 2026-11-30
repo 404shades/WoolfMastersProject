@@ -78,6 +78,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll()
                         // payment providers have no jwt, have made htis public so payment providers can call this webhook endpoint to verify payments
                         .requestMatchers(HttpMethod.POST, "/payments/webhooks/**").permitAll()
+                        // the checkout page works with the payment's random id (a payment link), no login
+                        .requestMatchers(HttpMethod.GET, "/payments/checkout.html", "/payments/checkout/*").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/payments/checkout/*/refresh").permitAll()
                         // has to be above the public GET rule, rules are checked top to bottom
                         .requestMatchers(HttpMethod.GET, "/products/my").hasAnyRole("ADMIN", "VENDOR")
                         // anyone can browse the catalog, only admin and vendor can change it.

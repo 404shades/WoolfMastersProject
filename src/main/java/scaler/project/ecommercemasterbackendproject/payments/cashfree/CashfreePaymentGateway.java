@@ -130,6 +130,29 @@ public class CashfreePaymentGateway implements PaymentGateway {
     // can fail with a card and then pay with UPI. ACTIVE means "not paid yet, still possible".
     @Override
     public PaymentStatusResult fetchStatus(String providerOrderId) throws PaymentGatewayException {
+        return switch (getOrder(providerOrderId).orderStatus()) {
+            case "PAID" -> paidResult(providerOrderId);
+            case "EXPIRED" -> failed("Payment time ran out before it was paid");
+            case "TERMINATED", "TERMINATION_REQUESTED" -> failed("Payment was cancelled at Cashfree");
+            default -> new PaymentStatusResult(GatewayPaymentStatus.PENDING, null, null, null);
+        };
+    }
+
+    // the payment session isn't stored on our side, Cashfree gives it again with the order
+    @Override
+    public Map<String, String> checkoutData(String providerOrderId, BigDecimal amount, String currency)
+            throws PaymentGatewayException {
+        CashfreeOrder order = getOrder(providerOrderId);
+        if (order.paymentSessionId() == null) {
+            throw new PaymentGatewayException("Cashfree returned no payment_session_id for " + providerOrderId);
+        }
+        return Map.of(
+                "paymentSessionId", order.paymentSessionId(),
+                "cfOrderId", String.valueOf(order.cfOrderId()),
+                "environment", environment);
+    }
+
+    private CashfreeOrder getOrder(String providerOrderId) throws PaymentGatewayException {
         try {
             CashfreeOrder order = restClient.get()
                     .uri("/orders/{orderId}", providerOrderId)
@@ -138,12 +161,7 @@ public class CashfreePaymentGateway implements PaymentGateway {
             if (order == null) {
                 throw new PaymentGatewayException("Cashfree get order returned nothing for " + providerOrderId);
             }
-            return switch (order.orderStatus()) {
-                case "PAID" -> paidResult(providerOrderId);
-                case "EXPIRED" -> failed("Payment time ran out before it was paid");
-                case "TERMINATED", "TERMINATION_REQUESTED" -> failed("Payment was cancelled at Cashfree");
-                default -> new PaymentStatusResult(GatewayPaymentStatus.PENDING, null, null, null);
-            };
+            return order;
         } catch (RestClientResponseException e) {
             throw translate("get order", e);
         } catch (RestClientException e) {

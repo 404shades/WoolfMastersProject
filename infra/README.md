@@ -68,6 +68,7 @@ Repository → Settings → Secrets and variables → Actions.
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` | Razorpay test mode |
 | `CASHFREE_CLIENT_ID`, `CASHFREE_CLIENT_SECRET` | Cashfree sandbox |
 | `MAIL_USERNAME`, `MAIL_PASSWORD` | SMTP for order emails |
+| `DEMO_SELLER_PASSWORD` | password of the demo seller `demo-seller@ecommerce.com` (demo data is on in dev). Not set: no demo data |
 
 The database password is not one of them: RDS generates it and keeps it in Secrets Manager.
 

@@ -128,6 +128,9 @@ locals {
 
       # every SQL statement in the log is noise in a deployed app
       SPRING_JPA_SHOW_SQL = "false"
+
+      # demo seller and catalog for reviewers (its password is the DEMO_SELLER_PASSWORD secret)
+      DEMO_DATA_ENABLED = tostring(var.demo_data_enabled)
     },
     var.domain_name != "" ? {
       CASHFREE_NOTIFY_URL = "https://${var.domain_name}/payments/webhooks/cashfree"

@@ -20,7 +20,9 @@ task_memory   = 1024
 desired_count = 1
 
 auth0_domain     = "dev-gy3xcn1rq6x1c2o2.us.auth0.com"
-payment_provider = "RAZORPAY"
+payment_provider = "RANDOM"
+
+demo_data_enabled = true
 
 custom_tags = {
   Owner = "404shades"

@@ -23,6 +23,7 @@ import java.time.OffsetDateTime;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.UUID;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.*;
@@ -43,6 +44,23 @@ class CashfreePaymentGatewayTest {
         RestClient.Builder builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
         gateway = new CashfreePaymentGateway(builder.build(), BASE, "test-app-id", "test-secret", "2025-01-01", "");
+    }
+
+    @Test
+    void checkoutDataGetsTheSessionFromCashfreeAgain() throws Exception {
+        server.expect(requestTo(BASE + "/orders/" + PAYMENT_ID))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("""
+                        {"cf_order_id": 2149460581, "order_id": "%s", "order_status": "ACTIVE",
+                         "payment_session_id": "session_again_456"}
+                        """.formatted(PAYMENT_ID), MediaType.APPLICATION_JSON));
+
+        Map<String, String> data = gateway.checkoutData(PAYMENT_ID.toString(), new BigDecimal("499.50"), "INR");
+
+        assertEquals("session_again_456", data.get("paymentSessionId"));
+        assertEquals("2149460581", data.get("cfOrderId"));
+        assertEquals("sandbox", data.get("environment"));
+        server.verify();
     }
 
     @Test

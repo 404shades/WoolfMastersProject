@@ -42,6 +42,11 @@ public class FakePaymentGateway implements PaymentGateway {
     }
 
     @Override
+    public Map<String, String> checkoutData(String providerOrderId, BigDecimal amount, String currency) {
+        return Map.of("payUrl", "/payments/fake/" + providerOrderId + "/complete");
+    }
+
+    @Override
     public CreatePaymentResult createPayment(CreatePaymentRequest request) {
         String providerOrderId = "fake_" + request.paymentId();
         orders.put(providerOrderId, new FakeOrder(request.amount()));
