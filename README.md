@@ -1,6 +1,7 @@
 # Ecommerce Master Backend
 
 [![Ecommerce Backend CI](https://github.com/404shades/WoolfMastersProject/actions/workflows/actions.yml/badge.svg)](https://github.com/404shades/WoolfMastersProject/actions/workflows/actions.yml)
+[![Deploy](https://github.com/404shades/WoolfMastersProject/actions/workflows/deploy.yml/badge.svg)](https://github.com/404shades/WoolfMastersProject/actions/workflows/deploy.yml)
 
 Spring Boot backend of a multi-vendor shop: catalog search, cart, orders with stock reservation,
 payments (Cashfree, Razorpay), order emails through a transactional outbox, customer login with Auth0 (email/password and Google).

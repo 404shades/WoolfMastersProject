@@ -23,6 +23,7 @@ resource "aws_db_parameter_group" "main" {
   parameter {
     name  = "rds.force_ssl"
     value = "1"
+    apply_method = "pending-reboot"
   }
 
   # queries slower than this show up in the database log, 0 logs nothing extra
