@@ -1,6 +1,9 @@
 package scaler.project.ecommercemasterbackendproject.controllers;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -30,6 +33,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 // the customer pays and never comes back: the order gets PAID by the webhook or the fallback job
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@ExtendWith(OutputCaptureExtension.class)
 class PaymentWebhookIT {
 
     @Autowired
@@ -59,6 +63,19 @@ class PaymentWebhookIT {
 
         assertEquals(PaymentStatus.SUCCESS, payments(customer, order.getOrderId())[0].getStatus());
         assertEquals(OrderStatus.PAID, myOrder(customer, order.getOrderId()).getStatus());
+    }
+
+    @Test
+    void everyReceivedWebhookIsLoggedWithWhatItLedTo(CapturedOutput output) {
+        String customer = newCustomer();
+        OrderResponseDTO order = placeOrder(customer);
+        PaymentResponseDTO payment = start(customer, order.getOrderId());
+        payOnFakeProvider(customer, payment.getProviderOrderId());
+
+        webhook(payment.getProviderOrderId(), FakePaymentGateway.sign(payment.getProviderOrderId()));
+
+        assertTrue(output.getOut().contains("FAKE webhook for payment " + payment.getPaymentId()
+                + " (provider order " + payment.getProviderOrderId() + "): payment SUCCESS, order PAID"), "log line missing");
     }
 
     @Test

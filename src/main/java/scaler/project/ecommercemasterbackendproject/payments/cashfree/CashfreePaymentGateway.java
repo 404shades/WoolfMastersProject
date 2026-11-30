@@ -53,6 +53,7 @@ public class CashfreePaymentGateway implements PaymentGateway {
     private final String environment;
     private final String clientSecret;
     private final String notifyUrl;
+    private final String defaultPhone;
 
     @Autowired
     public CashfreePaymentGateway(RestClient.Builder builder,
@@ -60,13 +61,14 @@ public class CashfreePaymentGateway implements PaymentGateway {
                                   @Value("${cashfree.client-id}") String clientId,
                                   @Value("${cashfree.client-secret}") String clientSecret,
                                   @Value("${cashfree.api-version}") String apiVersion,
-                                  @Value("${cashfree.notify-url}") String notifyUrl) {
-        this(builder.requestFactory(timeouts()).build(), baseUrl, clientId, clientSecret, apiVersion, notifyUrl);
+                                  @Value("${cashfree.notify-url}") String notifyUrl,
+                                  @Value("${cashfree.default-phone}") String defaultPhone) {
+        this(builder.requestFactory(timeouts()).build(), baseUrl, clientId, clientSecret, apiVersion, notifyUrl, defaultPhone);
     }
 
     // used by the tests with a fake Cashfree server
     CashfreePaymentGateway(RestClient restClient, String baseUrl, String clientId, String clientSecret, String apiVersion,
-                           String notifyUrl) {
+                           String notifyUrl, String defaultPhone) {
         this.restClient = restClient.mutate()
                 .baseUrl(baseUrl)
                 .defaultHeader("x-client-id", clientId)
@@ -79,6 +81,9 @@ public class CashfreePaymentGateway implements PaymentGateway {
         this.clientSecret = clientSecret;
         // Cashfree only calls https urls. empty means: webhooks are set up in the dashboard, or not used
         this.notifyUrl = notifyUrl == null || notifyUrl.isBlank() ? null : notifyUrl;
+        // used when the customer has no phone in their profile, so a reviewer can pay without adding one.
+        // empty means: the customer must add a phone number first
+        this.defaultPhone = defaultPhone == null || defaultPhone.isBlank() ? null : defaultPhone;
     }
 
     @Override
@@ -226,6 +231,9 @@ public class CashfreePaymentGateway implements PaymentGateway {
 
     // Cashfree needs a phone number: 10 digits, or with a "+" country code (+919876543210)
     private String cashfreePhone(String phone) throws InvalidPaymentRequestException {
+        if ((phone == null || phone.isBlank()) && defaultPhone != null) {
+            phone = defaultPhone;
+        }
         if (phone == null || phone.isBlank()) {
             throw new InvalidPaymentRequestException("Add a phone number to your profile before paying");
         }

@@ -144,6 +144,10 @@ public class SelfPaymentService implements PaymentService {
             return;
         }
         refreshPayment(paymentId);
+        // shows that webhooks arrive and what they led to (the outcome comes from the provider, not the webhook body)
+        paymentRepository.findById(paymentId).ifPresent(payment -> log.info(
+                "{} webhook for payment {} (provider order {}): payment {}, order {}",
+                gateway.name(), paymentId, event.providerOrderId(), payment.getStatus(), payment.getOrder().getStatus()));
     }
 
     // used by the webhook and by PaymentReconciler, so there is no customer to check here
@@ -200,7 +204,7 @@ public class SelfPaymentService implements PaymentService {
                 order.getStatus(),
                 payment.getAmount(),
                 payment.getCurrency(),
-                paymentWindow.providerCloses(order),
+                paymentWindow.providerCloses(order).atZone(ZoneId.systemDefault()).toOffsetDateTime(),
                 payment.getFailureReason(),
                 checkoutData);
     }

@@ -67,7 +67,8 @@ class CheckoutPageIT {
         assertEquals("PLACED", checkout.get("orderStatus"));
         assertEquals("FAKE", checkout.get("provider"));
         assertEquals("#" + order.getOrderId().toString().substring(0, 8).toUpperCase(), checkout.get("orderNumber"));
-        assertNotNull(checkout.get("payBefore"));
+        // with its offset (Z or +05:30), so a browser in any time zone shows the right time
+        assertTrue(((String) checkout.get("payBefore")).matches(".*(Z|[+-]\\d{2}:\\d{2})$"), String.valueOf(checkout.get("payBefore")));
         assertNotNull(((Map) checkout.get("checkoutData")).get("payUrl"), "payable, so the provider's data is there");
     }
 

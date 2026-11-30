@@ -43,7 +43,7 @@ class CashfreePaymentGatewayTest {
     void setUp() {
         RestClient.Builder builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
-        gateway = new CashfreePaymentGateway(builder.build(), BASE, "test-app-id", "test-secret", "2025-01-01", "");
+        gateway = new CashfreePaymentGateway(builder.build(), BASE, "test-app-id", "test-secret", "2025-01-01", "", "");
     }
 
     @Test
@@ -100,6 +100,19 @@ class CashfreePaymentGatewayTest {
         assertThrows(InvalidPaymentRequestException.class, () -> gateway.createPayment(request("12345")));
         // nothing was sent to Cashfree
         server.verify();
+    }
+
+    @Test
+    void customerWithoutPhoneGetsTheDefaultOne() throws Exception {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer otherServer = MockRestServiceServer.bindTo(builder).build();
+        CashfreePaymentGateway withDefault = new CashfreePaymentGateway(builder.build(), BASE, "id", "secret", "2025-01-01",
+                "", "9999999999");
+        otherServer.expect(requestTo(BASE + "/orders"))
+                .andExpect(jsonPath("$.customer_details.customer_phone").value("9999999999"))
+                .andRespond(withSuccess("{\"order_id\":\"x\",\"payment_session_id\":\"s\",\"order_status\":\"ACTIVE\"}", MediaType.APPLICATION_JSON));
+        withDefault.createPayment(request(null));
+        otherServer.verify();
     }
 
     @Test
@@ -174,7 +187,7 @@ class CashfreePaymentGatewayTest {
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer otherServer = MockRestServiceServer.bindTo(builder).build();
         CashfreePaymentGateway withWebhooks = new CashfreePaymentGateway(builder.build(), BASE, "id", "secret", "2025-01-01",
-                "https://shop.example.com/payments/webhooks/cashfree");
+                "https://shop.example.com/payments/webhooks/cashfree", "");
         otherServer.expect(requestTo(BASE + "/orders"))
                 .andExpect(jsonPath("$.order_meta.notify_url").value("https://shop.example.com/payments/webhooks/cashfree"))
                 .andRespond(withSuccess("{\"order_id\":\"x\",\"payment_session_id\":\"s\",\"order_status\":\"ACTIVE\"}", MediaType.APPLICATION_JSON));
