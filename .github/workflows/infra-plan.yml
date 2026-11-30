@@ -36,16 +36,16 @@ jobs:
         working-directory: infra
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: hashicorp/setup-terraform@v3
+      - uses: hashicorp/setup-terraform@v4
         with:
           terraform_version: "1.13.4"
           # plain output, so it can be shown on the summary page as it is
           terraform_wrapper: false
 
       - name: Log in to AWS (OIDC, read only)
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ vars.AWS_PLAN_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
@@ -78,12 +78,16 @@ jobs:
           {
             echo "## Terraform plan (${TF_ENVIRONMENT})"
             echo
-            grep -E "^Plan:|^No changes" plan.txt || echo "Plan did not finish, see the logs."
-            echo
-            echo "<details><summary>Full plan</summary>"
-            echo
-            echo '```'
-            head -c 60000 plan.txt 2>/dev/null
-            echo '```'
-            echo "</details>"
+            if [ -f plan.txt ]; then
+              grep -E "^Plan:|^No changes" plan.txt || echo "Plan did not finish, see the logs."
+              echo
+              echo "<details><summary>Full plan</summary>"
+              echo
+              echo '```'
+              head -c 60000 plan.txt
+              echo '```'
+              echo "</details>"
+            else
+              echo "Plan did not run: an earlier step failed (format check, init or validate), see the logs."
+            fi
           } >> "$GITHUB_STEP_SUMMARY"

@@ -44,7 +44,7 @@ resource "aws_db_instance" "main" {
   identifier = var.identifier
 
   engine         = "postgres"
-  engine_version = var.engine_major_version 
+  engine_version = var.engine_major_version
   instance_class = var.instance_class
 
   db_name  = var.db_name
