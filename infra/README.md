@@ -7,7 +7,7 @@ OIDC: no AWS keys are stored in GitHub.
 | Folder | What | Who runs it |
 |---|---|---|
 | `bootstrap/` | state bucket, ECR repository, GitHub OIDC login, the two GitHub roles | you, by hand (once, then rarely) |
-| `.` (coming next phases) | network, database, load balancer, ECS | GitHub Actions |
+| `.` | network, database, load balancer, ECS | GitHub Actions |
 
 ##  Bootstrap Infra Requirements
 
@@ -73,3 +73,22 @@ The database password is not one of them: RDS generates it and keeps it in Secre
 
 **Environment**: Settings → Environments → New environment `production`. Add yourself under
 "Required reviewers" if every deploy should wait for your approval.
+
+## Deploying (GitHub Actions → Deploy)
+
+Runs by itself after **Ecommerce Backend CI** passes on `main`:
+
+1. **Build and push image**: on an ARM runner, pushed to ECR as `:<git sha>` (skipped if already there).
+2. **Terraform plan**: what would change, on the run's summary page. Read it before approving.
+3. **Apply (needs approval)**: waits for a reviewer of the `production` environment, copies the
+   app secrets from GitHub into SSM (`/ecommerce/dev/*`, only changed ones), runs `terraform apply`
+   (waits until the new tasks are healthy, a broken version is rolled back by ECS), then checks
+   `/actuator/health` over https.
+
+**Roll back**: Actions → Deploy → Run workflow, `image_tag` = an earlier git sha (still in ECR).
+
+**Restart** (ex: the database password rotated, it changes every 60 days): Run workflow with
+`force_restart` ticked. New tasks read the current secrets.
+
+After the first deploy, point the domain at the load balancer: a CNAME record
+`ecommerce-api` → the `alb_dns_name` shown on the run's summary page (DNS is at dns.host, not Route 53).

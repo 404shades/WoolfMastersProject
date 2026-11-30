@@ -130,6 +130,12 @@ variable "database_multi_az" {
   default     = false
 }
 
+variable "database_password_rotation_days" {
+  description = "Days between automatic changes of the database password (the app picks the new one up on its next deploy or restart)"
+  type        = number
+  default     = 60
+}
+
 variable "database_backup_retention_days" {
   description = "Days of automatic backups"
   type        = number

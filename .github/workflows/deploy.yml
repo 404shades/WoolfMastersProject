@@ -1,0 +1,308 @@
+# Deploys the backend to AWS (ECS behind the load balancer, RDS) after CI passes on main.
+#   build  -> image built on an ARM runner, pushed to ECR
+#   plan   -> what terraform would change, shown on the run's summary page
+#   apply  -> waits for approval (GitHub environment "production"), copies the app secrets
+#             from GitHub into SSM, terraform apply, then checks the app answers over https
+# Manual run (Actions -> Deploy -> Run workflow):
+#   image_tag     an image already in ECR, to roll back to (empty = build the current commit)
+#   force_restart start fresh tasks even if nothing changed (they read the current secrets,
+#                 ex: after the database password was rotated)
+# Logs in with OIDC (no AWS keys in GitHub). Variables: AWS_REGION, ECR_REPOSITORY,
+# TF_STATE_BUCKET, AWS_PLAN_ROLE_ARN, AWS_DEPLOY_ROLE_ARN. Secrets: see infra/README.md
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: ["Ecommerce Backend CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Image tag already in ECR to deploy (rollback). Empty: build and deploy the current commit"
+        required: false
+        default: ""
+      force_restart:
+        description: "Restart the tasks even if nothing changed (picks up rotated secrets)"
+        type: boolean
+        default: false
+
+# one deploy at a time, a newer one waits instead of cancelling an apply half way
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  TF_ENVIRONMENT: dev
+  TF_IN_AUTOMATION: "true"
+  TF_VERSION: "1.13.4"
+
+jobs:
+  build:
+    name: Build and push image
+    # after a successful CI run on main, or by hand
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    # native ARM runner: the image runs on ARM (Graviton) Fargate, no slow emulation
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    outputs:
+      image_tag: ${{ steps.tag.outputs.image_tag }}
+      commit: ${{ steps.tag.outputs.commit }}
+    steps:
+      - name: Pick the image tag
+        id: tag
+        env:
+          INPUT_TAG: ${{ inputs.image_tag }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          commit="${RUN_SHA:-$GITHUB_SHA}"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "image_tag=${INPUT_TAG:-$commit}" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to AWS (OIDC, deploy role)
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: deploy-build-${{ github.run_id }}
+
+      # tags are immutable: an image that is already there is never built again
+      - name: Is the image already in ECR?
+        id: exists
+        env:
+          IMAGE_TAG: ${{ steps.tag.outputs.image_tag }}
+          INPUT_TAG: ${{ inputs.image_tag }}
+        run: |
+          repo="${{ vars.ECR_REPOSITORY }}"
+          if aws ecr describe-images --repository-name "${repo##*/}" --image-ids imageTag="$IMAGE_TAG" >/dev/null 2>&1; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "Image $IMAGE_TAG is already in ECR, skipping the build"
+          else
+            if [ -n "$INPUT_TAG" ]; then
+              echo "::error::Image tag $INPUT_TAG is not in ECR, nothing to roll back to"
+              exit 1
+            fi
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v7
+        if: steps.exists.outputs.found != 'true'
+        with:
+          ref: ${{ steps.tag.outputs.commit }}
+
+      - name: Log in to ECR
+        if: steps.exists.outputs.found != 'true'
+        run: |
+          registry="${{ vars.ECR_REPOSITORY }}"
+          aws ecr get-login-password | docker login --username AWS --password-stdin "${registry%%/*}"
+
+      - uses: docker/setup-buildx-action@v4
+        if: steps.exists.outputs.found != 'true'
+
+      - name: Build and push
+        if: steps.exists.outputs.found != 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/arm64
+          push: true
+          tags: ${{ vars.ECR_REPOSITORY }}:${{ steps.tag.outputs.image_tag }}
+          # one plain image per tag (no extra attestation manifests in the repository)
+          provenance: false
+          cache-from: type=gha,scope=arm64
+          cache-to: type=gha,mode=max,scope=arm64
+
+  plan:
+    name: Terraform plan
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.build.outputs.commit }}
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Log in to AWS (OIDC, read only)
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_PLAN_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: deploy-plan-${{ github.run_id }}
+
+      - name: Init
+        run: |
+          terraform init -input=false \
+            -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
+            -backend-config="key=environments/${TF_ENVIRONMENT}/terraform.tfstate" \
+            -backend-config="region=${{ vars.AWS_REGION }}"
+
+      - name: Plan
+        run: |
+          set -o pipefail
+          terraform plan -input=false -no-color -lock-timeout=120s \
+            -var-file="environments/${TF_ENVIRONMENT}/terraform.tfvars" \
+            -var="image_tag=${{ needs.build.outputs.image_tag }}" \
+            | tee plan.txt
+
+      # read this before approving the apply job
+      - name: Plan summary
+        if: always()
+        run: |
+          {
+            echo "## Deploy plan (${TF_ENVIRONMENT}), image \`${{ needs.build.outputs.image_tag }}\`"
+            echo
+            if [ -f plan.txt ]; then
+              grep -E "^Plan:|^No changes" plan.txt || echo "Plan did not finish, see the logs."
+              echo
+              echo "<details><summary>Full plan</summary>"
+              echo
+              echo '```'
+              head -c 60000 plan.txt
+              echo '```'
+              echo "</details>"
+            else
+              echo "Plan did not run, see the logs."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  apply:
+    name: Apply (needs approval)
+    needs: [build, plan]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # required reviewers on this environment make the job wait for an approval
+    environment:
+      name: production
+      url: https://ecommerce-api.rohantech.tech
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.build.outputs.commit }}
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Log in to AWS (OIDC, deploy role)
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: deploy-apply-${{ github.run_id }}
+
+      # GitHub secrets -> SSM SecureString parameters the ECS task reads at start.
+      # A parameter is only written when its value changed. A secret not set in GitHub
+      # gets "not-configured", the same value the app uses when nothing is set.
+      # Values go through a private temp file, never on a command line or in the log
+      - name: Copy app secrets to SSM
+        env:
+          SSM_PATH: /ecommerce/${{ env.TF_ENVIRONMENT }}/
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          AUTH0_CLIENT_ID: ${{ secrets.AUTH0_CLIENT_ID }}
+          AUTH0_CLIENT_SECRET: ${{ secrets.AUTH0_CLIENT_SECRET }}
+          RAZORPAY_KEY_ID: ${{ secrets.RAZORPAY_KEY_ID }}
+          RAZORPAY_KEY_SECRET: ${{ secrets.RAZORPAY_KEY_SECRET }}
+          RAZORPAY_WEBHOOK_SECRET: ${{ secrets.RAZORPAY_WEBHOOK_SECRET }}
+          CASHFREE_CLIENT_ID: ${{ secrets.CASHFREE_CLIENT_ID }}
+          CASHFREE_CLIENT_SECRET: ${{ secrets.CASHFREE_CLIENT_SECRET }}
+          MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
+          MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          value_file="$(mktemp)"
+          trap 'rm -f "$value_file"' EXIT
+          # the app can't start safely without these two
+          for required in JWT_SECRET ADMIN_PASSWORD; do
+            if [ -z "${!required}" ]; then
+              echo "::error::GitHub secret $required is not set"
+              exit 1
+            fi
+          done
+          for name in JWT_SECRET ADMIN_PASSWORD AUTH0_CLIENT_ID AUTH0_CLIENT_SECRET \
+                      RAZORPAY_KEY_ID RAZORPAY_KEY_SECRET RAZORPAY_WEBHOOK_SECRET \
+                      CASHFREE_CLIENT_ID CASHFREE_CLIENT_SECRET MAIL_USERNAME MAIL_PASSWORD; do
+            value="${!name:-not-configured}"
+            current="$(aws ssm get-parameter --name "${SSM_PATH}${name}" --with-decryption \
+                         --query Parameter.Value --output text 2>/dev/null || true)"
+            if [ "$current" = "$value" ]; then
+              echo "$name: unchanged"
+              continue
+            fi
+            printf '%s' "$value" > "$value_file"
+            aws ssm put-parameter --name "${SSM_PATH}${name}" --type SecureString --overwrite \
+              --value "file://$value_file" >/dev/null
+            echo "$name: updated"
+          done
+
+      - name: Init
+        run: |
+          terraform init -input=false \
+            -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
+            -backend-config="key=environments/${TF_ENVIRONMENT}/terraform.tfstate" \
+            -backend-config="region=${{ vars.AWS_REGION }}"
+
+      # waits until the new tasks are healthy behind the load balancer (wait_for_steady_state);
+      # a version that never gets healthy is rolled back by ECS and this step fails
+      - name: Apply
+        run: |
+          terraform apply -input=false -no-color -auto-approve -lock-timeout=300s \
+            -var-file="environments/${TF_ENVIRONMENT}/terraform.tfvars" \
+            -var="image_tag=${{ needs.build.outputs.image_tag }}"
+
+      - name: Restart tasks
+        if: inputs.force_restart
+        run: |
+          cluster="$(terraform output -json ecs | jq -r .cluster)"
+          service="$(terraform output -json ecs | jq -r .service)"
+          aws ecs update-service --cluster "$cluster" --service "$service" --force-new-deployment >/dev/null
+          echo "Waiting for the restarted tasks to be healthy..."
+          aws ecs wait services-stable --cluster "$cluster" --services "$service"
+
+      # straight at the load balancer, so it works before the domain's DNS points there;
+      # the certificate is still checked against the domain name
+      - name: Check the app answers
+        run: |
+          app_url="$(terraform output -raw app_url)"
+          alb="$(terraform output -raw alb_dns_name)"
+          host="${app_url#https://}"; host="${host#http://}"
+          ip="$(getent hosts "$alb" | awk 'NR==1{print $1}')"
+          for attempt in $(seq 1 20); do
+            if [[ "$app_url" == https://* ]]; then
+              body="$(curl -fsS --max-time 10 --resolve "${host}:443:${ip}" "https://${host}/actuator/health" || true)"
+            else
+              body="$(curl -fsS --max-time 10 "${app_url}/actuator/health" || true)"
+            fi
+            if echo "$body" | grep -q '"status":"UP"'; then
+              echo "Healthy: $body"
+              {
+                echo "## Deployed \`${{ needs.build.outputs.image_tag }}\`"
+                echo
+                echo "- App: $app_url"
+                echo "- API docs: $app_url/swagger-ui.html"
+                echo "- Load balancer: \`$alb\` (the domain's CNAME points here)"
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "Attempt $attempt: not healthy yet"
+            sleep 15
+          done
+          echo "::error::The app did not report UP at $app_url"
+          exit 1

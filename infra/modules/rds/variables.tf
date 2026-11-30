@@ -92,3 +92,14 @@ variable "deletion_protection" {
   type        = bool
   default     = false
 }
+
+variable "password_rotation_days" {
+  description = "Days between automatic changes of the generated master password"
+  type        = number
+  default     = 60
+
+  validation {
+    condition     = var.password_rotation_days >= 1 && var.password_rotation_days <= 365
+    error_message = "Use 1 to 365 days."
+  }
+}

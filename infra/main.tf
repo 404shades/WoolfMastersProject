@@ -88,6 +88,7 @@ module "rds" {
   max_allocated_storage_gb = var.database_max_storage_gb
   multi_az                 = var.database_multi_az
   backup_retention_days    = var.database_backup_retention_days
+  password_rotation_days   = var.database_password_rotation_days
 
   # prod data can't be deleted by accident, dev can be torn down after a review
   deletion_protection = var.environment == "prod"

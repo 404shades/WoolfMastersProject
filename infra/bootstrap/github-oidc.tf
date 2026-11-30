@@ -157,6 +157,7 @@ data "aws_iam_policy_document" "deploy" {
       "ecr:DescribeImageScanFindings",
       "ecr:DescribeRepositories",
       "ecr:ListImages",
+      "ecr:ListTagsForResource",
     ]
     resources = [aws_ecr_repository.app.arn]
   }

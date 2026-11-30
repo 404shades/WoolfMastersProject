@@ -82,3 +82,15 @@ resource "aws_db_instance" "main" {
     Name = var.identifier
   }
 }
+
+# RDS changes the generated password on this schedule (its default is every 7 days).
+# The app reads the password only when a task starts, so after a rotation the service needs a
+# restart: any deploy does it, or a manual run of the deploy workflow (it reads the current one)
+resource "aws_secretsmanager_secret_rotation" "master_password" {
+  secret_id          = aws_db_instance.main.master_user_secret[0].secret_arn
+  rotate_immediately = false
+
+  rotation_rules {
+    automatically_after_days = var.password_rotation_days
+  }
+}
