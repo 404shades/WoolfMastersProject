@@ -32,8 +32,8 @@ class SocialLoginRedirectIT {
         String location = result.getResponse().getRedirectedUrl();
         assertNotNull(location);
         UriComponents uri = UriComponentsBuilder.fromUriString(location).build();
-        // a normal login may reuse auth0's remembered login
-        assertNull(uri.getQueryParams().getFirst("prompt"));
+        // never quietly reuse the account auth0 remembers, the customer picks the google account
+        assertEquals("login", uri.getQueryParams().getFirst("prompt"));
 
         assertEquals("test-tenant.auth0.com", uri.getHost());
         assertEquals("/authorize", uri.getPath());
@@ -86,7 +86,7 @@ class SocialLoginRedirectIT {
                 .andExpect(status().is3xxRedirection())
                 .andExpect(request().sessionAttribute("auth0.linkTicket", "ticket-1"))
                 .andReturn();
-        // linking must not silently reuse the account auth0 remembers
+        // linking must not silently reuse the account auth0 remembers either
         assertEquals("login", UriComponentsBuilder.fromUriString(linkStart.getResponse().getRedirectedUrl())
                 .build().getQueryParams().getFirst("prompt"));
 

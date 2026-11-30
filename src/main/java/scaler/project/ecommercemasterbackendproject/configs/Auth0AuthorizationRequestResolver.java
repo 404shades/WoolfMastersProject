@@ -14,6 +14,7 @@ import java.util.Map;
 // spring's default resolver already adds state and nonce. on top of that we add
 // - pkce, spring only adds it for public clients by default but it is good for us too
 // - auth0's "connection" param, so the customer goes straight to google
+// - prompt=login, so auth0 asks google every time instead of reusing the last account
 // it also keeps the link ticket in the session when google login was started for account linking
 public class Auth0AuthorizationRequestResolver implements OAuth2AuthorizationRequestResolver {
 
@@ -53,11 +54,7 @@ public class Auth0AuthorizationRequestResolver implements OAuth2AuthorizationReq
             return authorizationRequest;
         }
         session.setAttribute(LINK_TICKET_SESSION_KEY, ticket);
-        // auth0 remembers the last login in its own cookie and would quietly give back that
-        // same account. for linking the customer has to be able to log in with a different one
-        return OAuth2AuthorizationRequest.from(authorizationRequest)
-                .additionalParameters(params -> params.put("prompt", "login"))
-                .build();
+        return authorizationRequest;
     }
 
     private OAuth2AuthorizationRequest addConnection(OAuth2AuthorizationRequest authorizationRequest) {
@@ -70,8 +67,14 @@ public class Auth0AuthorizationRequestResolver implements OAuth2AuthorizationReq
             // without a connection auth0 shows its own page, which we don't want
             throw new IllegalStateException("No auth0 connection configured for " + registrationId);
         }
+        // auth0 remembers the last login in its own cookie and would quietly give back that same
+        // account, so a second person on the same browser (or linking a different google account)
+        // would never get to choose. auth0 passes prompt on to google, which then asks again
         return OAuth2AuthorizationRequest.from(authorizationRequest)
-                .additionalParameters(params -> params.put("connection", connection))
+                .additionalParameters(params -> {
+                    params.put("connection", connection);
+                    params.put("prompt", "login");
+                })
                 .build();
     }
 }
