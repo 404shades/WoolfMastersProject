@@ -68,3 +68,27 @@ module "security_groups" {
   container_port = var.container_port
   database_port  = var.database_port
 }
+
+# ============================================================================
+# Database
+# ============================================================================
+module "rds" {
+  source = "./modules/rds"
+
+  identifier         = module.naming.rds_identifier
+  private_subnet_ids = module.vpc.private_subnet_ids
+  security_group_id  = module.security_groups.rds_security_group_id
+
+  engine_major_version     = var.database_engine_version
+  instance_class           = var.database_instance_class
+  db_name                  = var.database_name
+  master_username          = var.database_username
+  port                     = var.database_port
+  allocated_storage_gb     = var.database_storage_gb
+  max_allocated_storage_gb = var.database_max_storage_gb
+  multi_az                 = var.database_multi_az
+  backup_retention_days    = var.database_backup_retention_days
+
+  # prod data can't be deleted by accident, dev can be torn down after a review
+  deletion_protection = var.environment == "prod"
+}

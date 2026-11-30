@@ -26,3 +26,14 @@ output "security_group_ids" {
     rds      = module.security_groups.rds_security_group_id
   }
 }
+
+output "database" {
+  description = "How the app reaches the database. The password stays in Secrets Manager"
+  value = {
+    address         = module.rds.address
+    port            = module.rds.port
+    name            = module.rds.db_name
+    username        = module.rds.master_username
+    password_secret = module.rds.master_user_secret_arn
+  }
+}
