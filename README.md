@@ -6,6 +6,8 @@
 Spring Boot backend of a multi-vendor shop: catalog search, cart, orders with stock reservation,
 payments (Cashfree, Razorpay), order emails through a transactional outbox, customer login with Auth0 (email/password and Google).
 
+How it is built, with diagrams: [docs/architecture.md](docs/architecture.md)
+
 ## Try it online
 
 The app is running at https://ecommerce-api.rohantech.tech. Open the API page there:
