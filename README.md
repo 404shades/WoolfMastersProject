@@ -22,6 +22,8 @@ Payments are in test mode. No real money moves.
 
 ### 1. Make a customer account
 
+Or skip this and use the demo customer from [Demo accounts](#demo-accounts).
+
 - `POST /auth/signup` with your name, an email and a password. The email doesn't have to be real.
 - `POST /auth/login` with the same email and password.
 
@@ -66,7 +68,7 @@ Click Failure instead of Success to see a failed payment.
 
 ### 5. Ship and deliver as the seller
 
-All products belong to a demo seller: `demo-seller@ecommerce.com`. The password is shared with the project submission.
+All products belong to the demo seller, see [Demo accounts](#demo-accounts) below.
 
 - `POST /auth/login` as the seller.
 - `GET /vendor/order-items` shows the items you have to send. Copy the `itemId`.
@@ -77,6 +79,18 @@ Doing a step out of order (for example delivering before shipping) gives a `409`
 The seller can't open the `/admin` endpoints, they answer `403`.
 
 Order emails (placed, paid, shipped, delivered) are sent to a test inbox, so you won't get them yourself.
+
+### Demo accounts
+
+| Role | Email | Password | What it can do |
+|---|---|---|---|
+| Seller | `demo-seller@ecommerce.com` | `seller` | Sells all the demo products, ships and delivers their orders |
+| Admin | `admin@ecommerce.com` | `admin` | Sees all users and orders, approves or rejects sellers (`/admin` endpoints) |
+| Customer | `demo-customer@ecommerce.com` | `customer` | Shop, pay, cancel, see own orders. Has a saved address, so `POST /orders` works without a `shippingAddress` |
+
+Log in with `POST /auth/login`. Everyone shares the demo customer, so you may see other reviewers' orders there.
+To keep your orders to yourself, make your own customer account (step 1).
+These passwords are only for the review and will be changed after it.
 
 ## Run it
 
