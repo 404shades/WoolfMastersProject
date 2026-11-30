@@ -1,0 +1,28 @@
+output "name_prefix" {
+  description = "Prefix of every resource name in this environment"
+  value       = module.naming.prefix
+}
+
+output "vpc_id" {
+  description = "VPC ID"
+  value       = module.vpc.vpc_id
+}
+
+output "public_subnet_ids" {
+  description = "Public subnets (load balancer, ECS tasks)"
+  value       = module.vpc.public_subnet_ids
+}
+
+output "private_subnet_ids" {
+  description = "Private subnets (database)"
+  value       = module.vpc.private_subnet_ids
+}
+
+output "security_group_ids" {
+  description = "Security groups of the load balancer, the ECS tasks and the database"
+  value = {
+    alb      = module.security_groups.alb_security_group_id
+    ecs_task = module.security_groups.ecs_task_security_group_id
+    rds      = module.security_groups.rds_security_group_id
+  }
+}
